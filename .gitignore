@@ -1,0 +1,20 @@
+# Dependencies
+**/node_modules/
+/package.json
+/package-lock.json
+
+# Expo / Metro
+**/.expo/
+**/dist/
+**/web-build/
+**/.claude/
+
+# Environment & Local Data
+**/.env
+SmartStoreServer/data/
+
+# OS & Logs
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*

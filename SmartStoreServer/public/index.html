@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Store PRO — Backend & IoT Command Center</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- ══════════════ LOGIN OVERLAY ══════════════ -->
+  <div id="authScreen" class="auth-screen hidden">
+    <div class="auth-bg-blur"></div>
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="brand-badge">SS</div>
+        <h1>Smart Store PRO</h1>
+        <p>Hệ thống Quản trị &amp; Điều khiển IoT Cửa hàng Thông minh</p>
+      </div>
+
+      <div class="auth-tabs">
+        <button class="auth-tab active" data-auth-tab="login">Đăng nhập</button>
+        <button class="auth-tab" data-auth-tab="register">Đăng ký</button>
+      </div>
+
+      <form id="loginForm" class="auth-form">
+        <div class="form-group">
+          <label for="loginUsername">Tài khoản (ID / SĐT)</label>
+          <input id="loginUsername" type="text" placeholder="admin hoặc 0901000001" required />
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">Mật khẩu</label>
+          <input id="loginPassword" type="password" placeholder="Nhập mật khẩu" required />
+        </div>
+        <div id="loginError" class="auth-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full">Đăng nhập hệ thống</button>
+        <button type="button" id="quickAdminBtn" class="btn btn-ghost btn-full">
+          ⚡ Điền nhanh tài khoản Admin (admin / admin123)
+        </button>
+      </form>
+
+      <form id="registerForm" class="auth-form hidden">
+        <div class="form-group">
+          <label for="regUsername">Tên đăng nhập</label>
+          <input id="regUsername" type="text" placeholder="vd: nhanvien02" required />
+        </div>
+        <div class="form-group">
+          <label for="regFullName">Họ và tên</label>
+          <input id="regFullName" type="text" placeholder="vd: Nguyễn Văn A" required />
+        </div>
+        <div class="form-group">
+          <label for="regPhone">Số điện thoại</label>
+          <input id="regPhone" type="text" placeholder="vd: 0909123456" />
+        </div>
+        <div class="form-group">
+          <label for="regPassword">Mật khẩu</label>
+          <input id="regPassword" type="password" placeholder="Tối thiểu 4 ký tự" required />
+        </div>
+        <div id="regError" class="auth-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full">Tạo tài khoản mới</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ══════════════ MAIN APP SHELL ══════════════ -->
+  <div id="appShell" class="app-shell hidden">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-logo">SS</div>
+        <div>
+          <div class="brand-title">Smart Store</div>
+          <div class="brand-sub">PRO Backend v2.0</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-view="overview">
+          <span class="nav-icon">📊</span>
+          <span>Tổng quan &amp; Điều khiển</span>
+        </button>
+        <button class="nav-item" data-view="history">
+          <span class="nav-icon">🚨</span>
+          <span>Cảnh báo &amp; Nhật ký</span>
+          <span id="alertCountBadge" class="nav-badge hidden">0</span>
+        </button>
+        <button class="nav-item" data-view="users">
+          <span class="nav-icon">👥</span>
+          <span>Quản lý Tài khoản</span>
+        </button>
+        <button class="nav-item" data-view="api">
+          <span class="nav-icon">🔌</span>
+          <span>REST API &amp; Mobile</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-status">
+        <div class="status-row">
+          <span>ESP32 Wokwi</span>
+          <span id="espStatusPill" class="pill pill-offline">Đang kiểm tra</span>
+        </div>
+        <div class="status-row">
+          <span>Firebase RTDB</span>
+          <span id="fbStatusPill" class="pill pill-offline">Chờ kết nối</span>
+        </div>
+        <div class="status-meta">
+          Uptime: <strong id="espUptime">--:--:--</strong>
+        </div>
+      </div>
+
+      <div class="sidebar-user">
+        <div class="user-avatar" id="userAvatar">A</div>
+        <div class="user-meta">
+          <div class="user-name" id="userName">Admin</div>
+          <div class="user-role" id="userRole">admin</div>
+        </div>
+        <button id="logoutBtn" class="icon-btn" title="Đăng xuất">🚪</button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="mobileMenuBtn" class="mobile-menu-btn">☰</button>
+          <div>
+            <h2 id="viewTitle">Tổng quan &amp; Điều khiển Cửa hàng</h2>
+            <p class="topbar-sub">
+              Đồng bộ thời gian thực qua Firebase RTDB &bull; Cập nhật lúc:
+              <span id="lastSyncText">--:--:--</span>
+            </p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <div class="live-indicator">
+            <span class="pulse-dot"></span>
+            <span>LIVE STREAM</span>
+          </div>
+          <button id="forceSyncBtn" class="btn btn-outline">↻ Đồng bộ ngay</button>
+        </div>
+      </header>
+
+      <!-- Dynamic Alarm Banner -->
+      <div id="alarmBanner" class="alarm-banner alarm-normal">
+        <div class="alarm-left">
+          <span id="alarmIcon" class="alarm-icon">🛡️</span>
+          <div>
+            <div id="alarmTitle" class="alarm-title">Trạng thái: Bình thường (Cấp 0)</div>
+            <div id="alarmDesc" class="alarm-desc">
+              Các cảm biến nhiệt độ, khí gas và an ninh đang trong ngưỡng an toàn.
+            </div>
+          </div>
+        </div>
+        <div class="alarm-actions">
+          <button id="muteAlarmBannerBtn" class="btn btn-danger hidden">🔇 Tắt còi báo động</button>
+        </div>
+      </div>
+
+      <!-- ════ VIEW 1: OVERVIEW & CONTROLS ════ -->
+      <section id="view-overview" class="view active">
+        <!-- 6 KPI Cards -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-head">
+              <span class="kpi-label">Nhiệt độ kho</span>
+              <span class="kpi-emoji">🌡️</span>
+            </div>
+            <div class="kpi-value" id="valTemp">-- °C</div>
+            <div class="kpi-foot">
+              Ngưỡng cảnh báo: <strong id="lblTempThresh">30°C</strong>
+              <span id="badgeTemp" class="mini-badge ok">Ổn định</span>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-head">
+              <span class="kpi-label">Độ ẩm không khí</span>
+              <span class="kpi-emoji">💧</span>
+            </div>
+            <div class="kpi-value" id="valHum">-- %</div>
+            <div class="kpi-foot">Cảm biến DHT22 (GPIO 15)</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-head">
+              <span class="kpi-label">Nồng độ Khí Gas</span>
+              <span class="kpi-emoji">🔥</span>
+            </div>
+            <div class="kpi-value" id="valGas">--</div>
+            <div class="progress-track">
+              <div id="gasProgress" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <div class="kpi-foot">
+              Ngưỡng cháy: <strong id="lblGasThresh">2500</strong>
+              <span id="badgeGas" class="mini-badge ok">An toàn</span>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-head">
+              <span class="kpi-label">Cường độ Ánh sáng</span>
+              <span class="kpi-emoji">☀️</span>
+            </div>
+            <div class="kpi-value" id="valLightPct">-- %</div>
+            <div class="kpi-foot">
+              ADC: <strong id="valLightRaw">--</strong> &bull;
+              <span id="lblDayNight">Ban ngày</span>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-head">
+              <span class="kpi-label">Lượt khách vào</span>
+              <span class="kpi-emoji">🚶</span>
+            </div>
+            <div class="kpi-value" id="valCustomer">0</div>
+            <div class="kpi-foot">
+              Cảm biến PIR (GPIO 13)
+              <button id="quickResetCounterBtn" class="link-btn">Reset 0</button>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-head">
+              <span class="kpi-label">Trạng thái Thiết bị</span>
+              <span class="kpi-emoji">⚙️</span>
+            </div>
+            <div class="device-pills">
+              <span id="stateLightPill" class="dev-pill">💡 Đèn: TẮT</span>
+              <span id="stateFanPill" class="dev-pill">🌀 Quạt: TẮT</span>
+              <span id="stateDoorPill" class="dev-pill">🚪 Cửa: ĐÓNG</span>
+            </div>
+            <div class="kpi-foot">Chế độ hiện tại: <strong id="lblModeBadge">AUTO</strong></div>
+          </div>
+        </div>
+
+        <!-- Control Center + Charts -->
+        <div class="dashboard-split">
+          <!-- Control Panel -->
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>🎛️ Trung tâm Điều khiển ESP32</h3>
+                <p>Đồng bộ 2 chiều qua <code>/smart_store/controls</code></p>
+              </div>
+              <span id="controlModeTag" class="tag tag-auto">Chế độ AUTO</span>
+            </div>
+
+            <div class="control-section">
+              <div class="section-title">Chế độ thông minh</div>
+
+              <div class="switch-row">
+                <div>
+                  <div class="switch-label">Chế độ Tự động (AUTO)</div>
+                  <div class="switch-hint">Tự bật đèn khi tối, quạt khi nóng, mở cửa khi có khách</div>
+                </div>
+                <label class="toggle">
+                  <input type="checkbox" id="ctrlAutoMode" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="switch-row">
+                <div>
+                  <div class="switch-label">Chế độ Bảo vệ ban đêm (Security)</div>
+                  <div class="switch-hint">Khóa cửa &amp; hú còi cấp 2 nếu phát hiện chuyển động PIR</div>
+                </div>
+                <label class="toggle">
+                  <input type="checkbox" id="ctrlSecurityMode" />
+                  <span class="slider danger"></span>
+                </label>
+              </div>
+
+              <div class="switch-row">
+                <div>
+                  <div class="switch-label">Chuông chào khách (Welcome Chime)</div>
+                  <div class="switch-hint">Phát nhạc chào khi khách bước qua cảm biến</div>
+                </div>
+                <label class="toggle">
+                  <input type="checkbox" id="ctrlWelcomeChime" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="control-section">
+              <div class="section-title">
+                Điều khiển Thiết bị Thủ công
+                <span id="manualHint" class="inline-note">(Tự chuyển sang APP khi bật/tắt thủ công)</span>
+              </div>
+
+              <div class="manual-grid">
+                <button id="btnToggleLight" class="device-btn">
+                  <span class="device-btn-icon">💡</span>
+                  <span class="device-btn-name">Đèn cửa hàng</span>
+                  <span class="device-btn-state" id="txtCtrlLight">TẮT</span>
+                </button>
+                <button id="btnToggleFan" class="device-btn">
+                  <span class="device-btn-icon">🌀</span>
+                  <span class="device-btn-name">Quạt thông gió</span>
+                  <span class="device-btn-state" id="txtCtrlFan">TẮT</span>
+                </button>
+                <button id="btnToggleDoor" class="device-btn">
+                  <span class="device-btn-icon">🚪</span>
+                  <span class="device-btn-name">Cửa Servo</span>
+                  <span class="device-btn-state" id="txtCtrlDoor">ĐÓNG</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="control-section">
+              <div class="section-title">Cấu hình Ngưỡng Cảnh báo</div>
+              <div class="threshold-row">
+                <div class="threshold-head">
+                  <label for="inputTempThreshold">Ngưỡng nhiệt độ (°C)</label>
+                  <strong id="previewTempThresh">30 °C</strong>
+                </div>
+                <input id="inputTempThreshold" type="range" min="15" max="50" step="0.5" value="30" />
+              </div>
+
+              <div class="threshold-row">
+                <div class="threshold-head">
+                  <label for="inputGasThreshold">Ngưỡng khí Gas (ADC)</label>
+                  <strong id="previewGasThresh">2500</strong>
+                </div>
+                <input id="inputGasThreshold" type="range" min="1000" max="3800" step="50" value="2500" />
+              </div>
+
+              <div class="threshold-actions">
+                <button id="saveThresholdsBtn" class="btn btn-primary">💾 Lưu ngưỡng lên ESP32</button>
+                <button id="ctrlMuteBtn" class="btn btn-outline">🔇 Tắt còi</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Charts Column -->
+          <div class="charts-col">
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>📈 Biểu đồ Nhiệt độ &amp; Độ ẩm</h3>
+                  <p>Theo dõi 40 mẫu dữ liệu gần nhất</p>
+                </div>
+                <div class="legend">
+                  <span class="legend-item"><i class="dot dot-temp"></i>Nhiệt độ (°C)</span>
+                  <span class="legend-item"><i class="dot dot-hum"></i>Độ ẩm (%)</span>
+                </div>
+              </div>
+              <canvas id="envChart" width="600" height="220"></canvas>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>📉 Biểu đồ Khí Gas &amp; Ánh sáng</h3>
+                  <p>Phát hiện xu hướng bất thường trong cửa hàng</p>
+                </div>
+                <div class="legend">
+                  <span class="legend-item"><i class="dot dot-gas"></i>Gas (ADC / 40)</span>
+                  <span class="legend-item"><i class="dot dot-light"></i>Ánh sáng (%)</span>
+                </div>
+              </div>
+              <canvas id="secChart" width="600" height="220"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ════ VIEW 2: ALERTS & AUDIT HISTORY ════ -->
+      <section id="view-history" class="view">
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>🚨 Lịch sử Cảnh báo từ ESP32 (Firebase)</h3>
+                <p>Ghi nhận tự động khi có cháy, rò rỉ gas hoặc đột nhập</p>
+              </div>
+            </div>
+            <div id="firebaseHistoryList" class="timeline-list">
+              <div class="empty-state">Đang tải lịch sử cảnh báo...</div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>📝 Nhật ký Thao tác Hệ thống (Audit Log)</h3>
+                <p>Lịch sử đăng nhập và điều khiển từ App / Web</p>
+              </div>
+            </div>
+            <div id="auditLogList" class="timeline-list">
+              <div class="empty-state">Chưa có nhật ký thao tác.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ════ VIEW 3: USER MANAGEMENT ════ -->
+      <section id="view-users" class="view">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>👥 Quản lý Tài khoản Truy cập (App &amp; Web)</h3>
+              <p>Phân quyền Admin, Nhân viên (Staff) và Tài xế (Driver)</p>
+            </div>
+            <button id="openAddUserBtn" class="btn btn-primary">+ Thêm tài khoản</button>
+          </div>
+
+          <div id="addUserBox" class="add-user-box hidden">
+            <form id="adminCreateUserForm" class="inline-form">
+              <input id="newUsername" type="text" placeholder="Username (ID)" required />
+              <input id="newFullName" type="text" placeholder="Họ và tên" required />
+              <input id="newPhone" type="text" placeholder="Số điện thoại" />
+              <input id="newPassword" type="password" placeholder="Mật khẩu" required />
+              <select id="newRole">
+                <option value="staff">Staff</option>
+                <option value="driver">Driver</option>
+                <option value="admin">Admin</option>
+              </select>
+              <button type="submit" class="btn btn-primary">Lưu</button>
+              <button type="button" id="cancelAddUserBtn" class="btn btn-ghost">Hủy</button>
+            </form>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Tài khoản</th>
+                  <th>Họ và tên</th>
+                  <th>Số điện thoại</th>
+                  <th>Vai trò</th>
+                  <th>Ngày tạo</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="usersTableBody">
+                <tr><td colspan="6" class="empty-state">Đang tải danh sách...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ════ VIEW 4: REST API DOCS & TESTER ════ -->
+      <section id="view-api" class="view">
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>🔌 Danh sách REST API cho React Native App</h3>
+                <p>Base URL: <code id="apiBaseUrl">http://localhost:5000</code></p>
+              </div>
+            </div>
+            <div class="api-list">
+              <div class="api-item">
+                <span class="method post">POST</span>
+                <code>/api/auth/login</code>
+                <span>Đăng nhập bằng ID / SĐT &amp; Mật khẩu (trả JWT)</span>
+              </div>
+              <div class="api-item">
+                <span class="method post">POST</span>
+                <code>/api/auth/register</code>
+                <span>Đăng ký tài khoản mới</span>
+              </div>
+              <div class="api-item">
+                <span class="method get">GET</span>
+                <code>/api/store/dashboard</code>
+                <span>Lấy toàn bộ cảm biến, điều khiển, biểu đồ, lịch sử</span>
+              </div>
+              <div class="api-item">
+                <span class="method get">GET</span>
+                <code>/api/store/sensors</code>
+                <span>Lấy thông số cảm biến thời gian thực</span>
+              </div>
+              <div class="api-item">
+                <span class="method patch">PATCH</span>
+                <code>/api/store/controls</code>
+                <span>Điều khiển đèn, quạt, cửa, autoMode, securityMode, ngưỡng</span>
+              </div>
+              <div class="api-item">
+                <span class="method post">POST</span>
+                <code>/api/store/actions/mute-alarm</code>
+                <span>Tắt còi báo động khẩn cấp</span>
+              </div>
+              <div class="api-item">
+                <span class="method post">POST</span>
+                <code>/api/store/actions/reset-counter</code>
+                <span>Reset bộ đếm lượt khách về 0</span>
+              </div>
+              <div class="api-item">
+                <span class="method get">GET</span>
+                <code>/api/store/stream</code>
+                <span>Server-Sent Events (SSE) push realtime</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>🧪 Kiểm thử nhanh API (Live Inspector)</h3>
+                <p>Bấm để xem JSON thực tế trả về cho App Mobile</p>
+              </div>
+            </div>
+            <div class="tester-btns">
+              <button class="btn btn-outline" data-test-url="/api/health">GET /api/health</button>
+              <button class="btn btn-outline" data-test-url="/api/store/sensors">GET /api/store/sensors</button>
+              <button class="btn btn-outline" data-test-url="/api/store/controls">GET /api/store/controls</button>
+              <button class="btn btn-outline" data-test-url="/api/store/history">GET /api/store/history</button>
+            </div>
+            <pre id="apiTesterOutput" class="code-output">// Chọn một endpoint phía trên để xem phản hồi JSON...</pre>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
