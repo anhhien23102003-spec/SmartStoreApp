@@ -1,0 +1,14 @@
+{
+  "name": "smart-store-pro-system",
+  "version": "2.0.0",
+  "description": "He thong Cua hang Thong minh Smart Store PRO (React Native Expo + Node.js Backend + ESP32 Firebase)",
+  "private": true,
+  "scripts": {
+    "install-all": "npm --prefix SmartStoreServer install && npm --prefix SmartStoreApp install",
+    "server": "npm --prefix SmartStoreServer start",
+    "server:dev": "npm --prefix SmartStoreServer run dev",
+    "app": "npm --prefix SmartStoreApp start",
+    "app:tunnel": "npx --prefix SmartStoreApp expo start --tunnel",
+    "build:apk": "cd SmartStoreApp && npx eas build -p android --profile preview"
+  }
+}

@@ -1,16 +1,22 @@
-# Hướng dẫn chạy mô phỏng ESP32 Smart Store trên Wokwi (Không cần mạch thật)
+# Firmware ESP32 — Smart Store PRO (Wokwi & Phần cứng thật)
 
-### Cách 1: Chạy trực tiếp trên trình duyệt
-1. Truy cập: [https://wokwi.com/projects/new/esp32](https://wokwi.com/projects/new/esp32)
-2. Copy toàn bộ nội dung file `sketch.ino` dán vào tab code.
-3. Trong tab **Library Manager** (biểu tượng quyển sách bên trái), bấm dấu `+` và tìm thêm:
-   - `PubSubClient`
-   - `ArduinoJson`
-   - `DHT sensor library for ESPx`
-4. Bấm nút **Play (▶️)** để bắt đầu mô phỏng.
-5. Xem log ở màn hình Serial Monitor bên dưới:
-   - ESP32 sẽ tự kết nối mạng `Wokwi-GUEST` và kết nối tới MQTT Broker `broker.hivemq.com`.
-   - Mỗi 5 giây sẽ tự bắn thông số nhiệt độ & độ ẩm lên topic `smartstore/sensor`.
+## Sơ đồ kết nối chân GPIO
 
-### Kiểm tra nhận tin:
-- Mở Server Backend trong thư mục `SmartStoreServer`, bạn sẽ thấy Server tự động in ra dữ liệu nhận được từ ESP32 Wokwi!
+| Linh kiện | Chân ESP32 | Chức năng |
+|---|---|---|
+| **DHT22** | `GPIO 15` | Đo nhiệt độ & độ ẩm |
+| **PIR Motion** | `GPIO 13` | Phát hiện người ra vào / đột nhập |
+| **MQ Gas** | `GPIO 34` (ADC) | Đo nồng độ khí Gas / khói cháy |
+| **LDR Light** | `GPIO 35` (ADC) | Đo cường độ ánh sáng môi trường |
+| **Servo SG90** | `GPIO 18` | Đóng/mở cửa tự động (`0°` / `90°`) |
+| **Đèn cửa hàng** | `GPIO 26` | LED/Relay chiếu sáng |
+| **Quạt làm mát** | `GPIO 27` | LED/Relay quạt thông gió |
+| **Đèn báo động** | `GPIO 33` | LED đỏ nhấp nháy cảnh báo |
+| **Còi Buzzer** | `GPIO 25` | Loa cảnh báo / chuông chào khách |
+| **Nút nhấn quầy** | `GPIO 14` | Bấm nhanh: tắt còi; Giữ 1.5s: đổi `AUTO`/`APP` |
+| **LCD 16x2 I2C** | `SDA=21, SCL=22` | Hiển thị thông số tại quầy (`0x27`) |
+
+## Cách chạy trên Wokwi
+1. Mở [wokwi.com/projects/new/esp32](https://wokwi.com/projects/new/esp32).
+2. Nạp nội dung `sketch.ino`, `diagram.json` và thư viện trong `libraries.txt`.
+3. Bấm **Play (▶️)** — ESP32 tự động đồng bộ realtime với Firebase RTDB.
