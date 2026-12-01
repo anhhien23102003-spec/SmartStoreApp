@@ -1,47 +1,38 @@
 # 🛒 Smart Store PRO — Hệ thống Quản lý & Giám sát Cửa hàng Thông minh
 
-Hệ thống IoT toàn diện gồm **3 tầng đồng bộ theo thời gian thực** qua **Firebase Realtime Database**:
+Hệ thống IoT toàn diện gồm **3 phần tách biệt rõ ràng** đồng bộ theo thời gian thực qua **Firebase Realtime Database**:
 
 ```text
-[ESP32 + Cảm biến (Wokwi)]  <── HTTPS ──>  [Firebase RTDB]  <── Sync / SSE ──>  [Backend + Web Admin]
+[firmware (ESP32 Wokwi)]  <── HTTPS ──>  [Firebase RTDB]  <── Sync / SSE ──>  [backend (Node.js + Web Admin)]
                                                                                         │
                                                                                    REST API / JWT
                                                                                         ▼
-                                                                             [App Di động Expo Go]
+                                                                             [frontend (App Expo Go)]
 ```
 
 ---
 
 ## 📂 Cấu trúc Thư mục Dự án
 
-| Thư mục / File | Mô tả |
-|---|---|
-| `SmartStoreApp/` | Ứng dụng Di động **React Native (Expo SDK 58)** — giao diện Splash, Login/Register, Tổng quan, Điều khiển, Lịch sử cảnh báo, Quản lý tài khoản |
-| `SmartStoreServer/` | **Backend Node.js + Express** — Xác thực JWT, đồng bộ Firebase RTDB, Server-Sent Events (SSE), lưu lịch sử biểu đồ & Web Admin Dashboard tại cổng `5000` |
-| `ESP32_SmartStore/` | **Firmware ESP32** (`sketch.ino`, `diagram.json`, `libraries.txt`) cho Wokwi và phần cứng thật |
-| `start.bat` | File khởi chạy nhanh toàn hệ thống trên Windows bằng 1 cú nhấp chuột |
-| `package.json` | Script điều phối cài đặt và chạy cho toàn bộ workspace |
+| Thư mục / File | Vai trò | Mô tả |
+|---|---|---|
+| `backend/` | **Backend & Web Admin** | Node.js + Express — Xác thực JWT, đồng bộ Firebase RTDB, Server-Sent Events (SSE), lưu lịch sử biểu đồ & Web Admin Dashboard tại cổng `5000` |
+| `frontend/` | **Frontend Mobile App** | React Native (Expo SDK 58) — Splash, Login/Register, Tổng quan, Điều khiển thiết bị, Lịch sử cảnh báo, Quản lý tài khoản |
+| `firmware/` | **Firmware ESP32** | Mã nguồn `sketch.ino`, sơ đồ đấu nối `diagram.json` và `libraries.txt` cho Wokwi / phần cứng ESP32 thật |
+| `start.bat` | **Khởi chạy 1-Click** | Tự động bật Backend (`5000`), mở Web Dashboard và bật Expo Metro Bundler (`8081`) trên Windows |
+| `package.json` | **Scripts gốc** | Lệnh điều phối `install-all`, `server`, `app`, `build:apk` |
 
 ---
 
 ## ✨ Tính năng Chính
 
-### 1. Phần cứng IoT (`ESP32_SmartStore`)
-- **Cảm biến:** Nhiệt độ & Độ ẩm (**DHT22**), Phát hiện người ra vào & đếm khách (**PIR**), Nồng độ khí gas/cháy (**MQ Gas**), Ánh sáng môi trường (**LDR**).
-- **Thiết bị chấp hành:** Đóng/mở cửa tự động **Servo SG90 (`0°` / `90°`)**, Đèn cửa hàng, Quạt làm mát, Đèn LED báo động, Còi Buzzer, Màn hình **LCD 16x2 I2C**, Nút nhấn tại quầy.
-- **4 Cấp độ Cảnh báo thông minh:**
-  - **Cấp 0:** Bình thường (tự mở cửa đón khách + chuông chào, tự bật đèn khi trời tối).
-  - **Cấp 1:** Nhiệt độ cao (`> tempThreshold`) → tự bật quạt + còi bíp nhắc nhở.
-  - **Cấp 2:** Đột nhập ban đêm (khi bật `securityMode` + PIR phát hiện chuyển động) → khóa cửa, nháy đèn, 3 hồi còi gấp.
-  - **Cấp 3:** Cháy / Khí Gas vượt ngưỡng (`> gasThreshold`) → tự mở cửa thoát hiểm, bật quạt hút, nháy đèn & còi hú cứu hỏa.
-
-### 2. Backend & Web Admin Dashboard (`SmartStoreServer` — `http://localhost:5000`)
+### 1. Backend (`backend/` — `http://localhost:5000`)
 - Đăng nhập & phân quyền JWT (`admin`, `staff`, `driver`), đăng ký tài khoản mới.
 - Theo dõi cảm biến realtime (SSE), hiển thị trạng thái `ONLINE/OFFLINE` của ESP32.
 - Điều khiển 2 chiều tới ESP32: `autoMode`, `securityMode`, `welcomeChime`, `lightOn`, `fanOn`, `doorOpen`, chỉnh ngưỡng `tempThreshold` / `gasThreshold`, tắt còi khẩn cấp, reset bộ đếm khách.
 - Biểu đồ Canvas realtime (Nhiệt độ/Độ ẩm & Gas/Ánh sáng), nhật ký cảnh báo `FIRE_ALERT` / `INTRUDER_ALERT`, Audit Log & trình kiểm thử API.
 
-### 3. Ứng dụng Di động (`SmartStoreApp`)
+### 2. Frontend (`frontend/` — React Native Expo Go)
 - **SplashScreen** & **LoginScreen**: Đăng nhập bằng ID/SĐT, đăng ký, lưu ID, cấu hình Server IP LAN.
 - **HomeScreen**: Banner cảnh báo động 4 cấp + nút tắt còi, 4 thẻ KPI, bộ đếm khách PIR + nút Reset, trạng thái thiết bị & biểu đồ xu hướng.
 - **ControlScreen**: Bật/tắt chế độ thông minh, điều khiển Đèn/Quạt/Cửa Servo, chỉnh ngưỡng cảnh báo.
@@ -49,9 +40,14 @@ Hệ thống IoT toàn diện gồm **3 tầng đồng bộ theo thời gian th�
 - **ManagementScreen**: Hồ sơ cá nhân, quản lý thêm/xóa tài khoản (Admin), kiểm tra kết nối Server & đăng xuất.
 - **Tự động dự phòng Firebase trực tiếp** nếu điện thoại dùng 4G hoặc khác mạng LAN.
 
+### 3. Firmware (`firmware/` — ESP32 Wokwi)
+- **Cảm biến:** Nhiệt độ & Độ ẩm (**DHT22**), Phát hiện người ra vào & đếm khách (**PIR**), Nồng độ khí gas/cháy (**MQ Gas**), Ánh sáng môi trường (**LDR**).
+- **Thiết bị chấp hành:** Đóng/mở cửa tự động **Servo SG90 (`0°` / `90°`)**, Đèn cửa hàng, Quạt làm mát, Đèn LED báo động, Còi Buzzer, Màn hình **LCD 16x2 I2C**, Nút nhấn tại quầy.
+- **4 Cấp độ Cảnh báo:** Cấp 0 (Bình thường), Cấp 1 (Nhiệt cao), Cấp 2 (Đột nhập ban đêm), Cấp 3 (Cháy / Rò rỉ Gas).
+
 ---
 
-## 🔌 Sơ đồ Chân ESP32 (`ESP32_SmartStore/diagram.json`)
+## 🔌 Sơ đồ Chân ESP32 (`firmware/diagram.json`)
 
 | Linh kiện | Chân ESP32 | Ghi chú |
 |---|---|---|
@@ -72,20 +68,20 @@ Hệ thống IoT toàn diện gồm **3 tầng đồng bộ theo thời gian th�
 ## 🚀 Hướng dẫn Cài đặt & Chạy
 
 ### Cách 1: Khởi chạy nhanh bằng 1 click (Windows)
-Nhấp đúp vào file **`start.bat`** tại thư mục gốc. Script sẽ tự cài thư viện (nếu thiếu), bật Backend (`http://localhost:5000`) và Expo Metro Bundler (`8081`).
+Nhấp đúp vào file **`start.bat`** tại thư mục gốc. Script sẽ tự cài thư viện (nếu thiếu), bật `backend` (`http://localhost:5000`) và `frontend` Expo Metro Bundler (`8081`).
 
 ### Cách 2: Chạy thủ công qua Terminal
 ```bash
-# 1. Cài thư viện cho cả Server và App
+# 1. Cài thư viện cho cả Backend và Frontend
 npm run install-all
 
-# 2. Tạo file .env cho Server (nếu chưa có)
-cp SmartStoreServer/.env.example SmartStoreServer/.env
+# 2. Tạo file .env cho Backend (nếu chưa có)
+cp backend/.env.example backend/.env
 
 # 3. Chạy Backend + Web Dashboard
 npm run server
 
-# 4. Ở terminal khác, chạy App Mobile
+# 4. Ở terminal khác, chạy Frontend Mobile App
 npm run app
 ```
 
@@ -99,7 +95,7 @@ npm run app
 
 ## 📦 Đóng gói file APK Android (Tùy chọn)
 ```bash
-cd SmartStoreApp
+cd frontend
 npm install -g eas-cli
 eas login
 eas build -p android --profile preview

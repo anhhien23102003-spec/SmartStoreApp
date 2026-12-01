@@ -10,7 +10,7 @@
 
 # Environment & Local Data
 **/.env
-SmartStoreServer/data/
+backend/data/
 
 # OS & Logs
 .DS_Store

@@ -6,36 +6,36 @@ echo    SMART STORE PRO - KHOI DONG TOAN BO HE THONG
 echo ========================================================
 echo.
 
-if not exist "SmartStoreServer\node_modules" (
+if not exist "backend\node_modules" (
   echo [1/4] Dang cai dat thu vien Backend...
-  call npm --prefix SmartStoreServer install
+  call npm --prefix backend install
 )
 
-if not exist "SmartStoreApp\node_modules" (
-  echo [2/4] Dang cai dat thu vien Mobile App...
-  call npm --prefix SmartStoreApp install
+if not exist "frontend\node_modules" (
+  echo [2/4] Dang cai dat thu vien Frontend (Mobile App)...
+  call npm --prefix frontend install
 )
 
-if not exist "SmartStoreServer\.env" (
-  if exist "SmartStoreServer\.env.example" (
-    copy "SmartStoreServer\.env.example" "SmartStoreServer\.env" >nul
+if not exist "backend\.env" (
+  if exist "backend\.env.example" (
+    copy "backend\.env.example" "backend\.env" >nul
   )
 )
 
 echo [3/4] Dang mo Backend Server & Web Dashboard (Port 5000)...
-start "SmartStoreServer (Port 5000)" cmd /k "cd /d %~dp0SmartStoreServer && node server.js"
+start "SmartStore Backend (Port 5000)" cmd /k "cd /d %~dp0backend && node server.js"
 
 timeout /t 2 /nobreak >nul
 start "" http://localhost:5000
 
-echo [4/4] Dang mo Expo Metro Bundler cho App Mobile (Port 8081)...
-start "SmartStoreApp (Expo Go)" cmd /k "cd /d %~dp0SmartStoreApp && npx expo start"
+echo [4/4] Dang mo Frontend Expo Metro Bundler (Port 8081)...
+start "SmartStore Frontend (Expo Go)" cmd /k "cd /d %~dp0frontend && npx expo start"
 
 echo.
 echo ========================================================
 echo  HOAN TAT!
 echo  - Web Dashboard : http://localhost:5000
-echo  - Expo Go App   : Quet ma QR o cua so SmartStoreApp
+echo  - Expo Go App   : Quet ma QR o cua so SmartStore Frontend
 echo  - Tai khoan demo: admin / admin123  hoac  staff01 / 123456
 echo ========================================================
 pause
