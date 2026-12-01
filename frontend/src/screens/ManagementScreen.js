@@ -18,6 +18,7 @@ import {
   pingServer,
   fetchUsers,
   createUser,
+  updateUserRole,
   deleteUser,
 } from '../services/api';
 
@@ -87,6 +88,17 @@ export default function ManagementScreen({ user, loginMode, onLogout }) {
       loadUsers();
     } catch (err) {
       Alert.alert('Lỗi', err.message);
+    }
+  };
+
+  const handleCycleRole = async (item) => {
+    const order = ['staff', 'driver', 'admin'];
+    const nextRole = order[(order.indexOf(item.role) + 1) % order.length];
+    try {
+      await updateUserRole(item.id, nextRole);
+      loadUsers();
+    } catch (err) {
+      Alert.alert('Lỗi phân quyền', err.message);
     }
   };
 
@@ -174,9 +186,14 @@ export default function ManagementScreen({ user, loginMode, onLogout }) {
                   </Text>
                 </View>
                 {u.username !== 'admin' ? (
-                  <TouchableOpacity onPress={() => handleDeleteUser(u)}>
-                    <Text style={styles.deleteText}>Xóa</Text>
-                  </TouchableOpacity>
+                  <View style={styles.userActions}>
+                    <TouchableOpacity onPress={() => handleCycleRole(u)} style={styles.roleSwitchBtn}>
+                      <Text style={styles.roleSwitchText}>{u.role}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => handleDeleteUser(u)}>
+                      <Text style={styles.deleteText}>Xóa</Text>
+                    </TouchableOpacity>
+                  </View>
                 ) : (
                   <StatusPill label="Gốc" tone="success" />
                 )}
@@ -315,6 +332,14 @@ const styles = StyleSheet.create({
   userTitle: { fontSize: 14, fontWeight: '700', color: COLORS.textPrimary },
   userHandle: { fontWeight: '500', color: COLORS.textMuted },
   userSub: { fontSize: 12, color: COLORS.textMuted, marginTop: 2 },
+  userActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  roleSwitchBtn: {
+    backgroundColor: COLORS.primarySoft,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  roleSwitchText: { color: COLORS.primary, fontWeight: '700', fontSize: 11.5, textTransform: 'uppercase' },
   deleteText: { color: COLORS.danger, fontWeight: '700', fontSize: 13 },
   emptyText: { fontSize: 13, color: COLORS.textMuted },
   input: {
