@@ -1,7 +1,7 @@
 const express = require('express');
 const firebaseService = require('../services/firebaseService');
 const storeDb = require('../services/storeDb');
-const { optionalAuth } = require('../middleware/auth');
+const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -49,7 +49,7 @@ router.get('/controls', (req, res) => {
 });
 
 // PATCH /api/store/controls — Update controls & thresholds on Firebase RTDB
-router.patch('/controls', optionalAuth, async (req, res) => {
+router.patch('/controls', requireAuth, async (req, res) => {
   try {
     const actor = req.user ? req.user.username : 'api-client';
     const updated = await firebaseService.patchControls(req.body || {}, actor);
@@ -64,7 +64,7 @@ router.patch('/controls', optionalAuth, async (req, res) => {
 });
 
 // POST /api/store/actions/mute-alarm — Mute active alarm on ESP32
-router.post('/actions/mute-alarm', optionalAuth, async (req, res) => {
+router.post('/actions/mute-alarm', requireAuth, async (req, res) => {
   try {
     const actor = req.user ? req.user.username : 'api-client';
     const controls = await firebaseService.triggerMuteAlarm(actor);
@@ -79,7 +79,7 @@ router.post('/actions/mute-alarm', optionalAuth, async (req, res) => {
 });
 
 // POST /api/store/actions/reset-counter — Reset customer count on ESP32
-router.post('/actions/reset-counter', optionalAuth, async (req, res) => {
+router.post('/actions/reset-counter', requireAuth, async (req, res) => {
   try {
     const actor = req.user ? req.user.username : 'api-client';
     const controls = await firebaseService.triggerResetCounter(actor);

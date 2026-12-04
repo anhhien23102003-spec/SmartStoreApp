@@ -61,11 +61,17 @@ router.post('/login', (req, res) => {
 // POST /api/auth/register
 router.post('/register', (req, res) => {
   try {
-    const { username, password, fullName, phone, role } = req.body;
+    const { username, password, fullName, phone } = req.body;
     if (!username || !password) {
       return res.status(400).json({
         success: false,
         message: 'Vui lòng nhập đầy đủ username và password',
+      });
+    }
+    if (String(username).trim().length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: 'Tên đăng nhập phải có ít nhất 3 ký tự',
       });
     }
     if (String(password).length < 4) {
@@ -80,7 +86,7 @@ router.post('/register', (req, res) => {
       password,
       fullName,
       phone,
-      role: role || 'staff',
+      role: 'staff',
     });
 
     storeDb.addAuditLog({
@@ -107,6 +113,52 @@ router.get('/me', requireAuth, (req, res) => {
   });
 });
 
+// POST /api/auth/users (Admin tạo tài khoản và chọn vai trò)
+router.post('/users', requireAuth, requireAdmin, (req, res) => {
+  try {
+    const { username, password, fullName, phone, role } = req.body;
+    if (!username || !password) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng nhập tên đăng nhập và mật khẩu',
+      });
+    }
+    if (String(username).trim().length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: 'Tên đăng nhập phải có ít nhất 3 ký tự',
+      });
+    }
+    if (String(password).length < 4) {
+      return res.status(400).json({
+        success: false,
+        message: 'Mật khẩu phải có ít nhất 4 ký tự',
+      });
+    }
+    if (!['admin', 'staff', 'driver'].includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vai trò không hợp lệ',
+      });
+    }
+
+    const created = storeDb.createUser({ username, password, fullName, phone, role });
+    storeDb.addAuditLog({
+      action: 'USER_CREATE',
+      actor: req.user.username,
+      detail: `Tạo tài khoản mới: ${created.username} (${created.role})`,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Tạo tài khoản thành công',
+      user: created,
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message });
+  }
+});
+
 // GET /api/auth/users (Admin xem danh sách tài khoản)
 router.get('/users', requireAuth, requireAdmin, (req, res) => {
   return res.json({
@@ -118,6 +170,12 @@ router.get('/users', requireAuth, requireAdmin, (req, res) => {
 // PATCH /api/auth/users/:id/role (Admin đổi quyền)
 router.patch('/users/:id/role', requireAuth, requireAdmin, (req, res) => {
   try {
+    if (req.params.id === req.user.id) {
+      return res.status(400).json({
+        success: false,
+        message: 'Không thể tự thay đổi vai trò của tài khoản đang đăng nhập',
+      });
+    }
     const updated = storeDb.updateUserRole(req.params.id, req.body.role);
     if (!updated) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng' });
@@ -136,6 +194,12 @@ router.patch('/users/:id/role', requireAuth, requireAdmin, (req, res) => {
 // DELETE /api/auth/users/:id (Admin xóa user)
 router.delete('/users/:id', requireAuth, requireAdmin, (req, res) => {
   try {
+    if (req.params.id === req.user.id) {
+      return res.status(400).json({
+        success: false,
+        message: 'Không thể tự xóa tài khoản đang đăng nhập',
+      });
+    }
     const deleted = storeDb.deleteUser(req.params.id);
     if (!deleted) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng' });

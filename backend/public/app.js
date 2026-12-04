@@ -6,6 +6,10 @@ const state = {
   snapshot: null,
   sse: null,
   sliderDirty: false,
+  users: [],
+  controlsBusy: false,
+  previousAlarmLevel: null,
+  historySignature: '',
 };
 
 // ── Helpers ────────────────────────────────────────────────
@@ -56,7 +60,15 @@ function escapeHtml(text) {
   return String(text || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function setStreamStatus(connected) {
+  const indicator = $('streamIndicator');
+  indicator.classList.toggle('is-offline', !connected);
+  $('streamStatusText').textContent = connected ? 'ĐANG TRỰC TUYẾN' : 'ĐANG KẾT NỐI LẠI';
 }
 
 // ── Auth & Session ─────────────────────────────────────────
@@ -97,6 +109,10 @@ function enterDashboard() {
     $('userRole').textContent = state.user.role;
     $('userAvatar').textContent = (state.user.username || 'A')[0].toUpperCase();
   }
+  document.querySelector('[data-view="users"]').classList.toggle(
+    'hidden',
+    state.user?.role !== 'admin'
+  );
 
   fetchInitialDashboard();
   connectSSE();
@@ -107,14 +123,17 @@ async function fetchInitialDashboard() {
   try {
     const res = await apiFetch('/api/store/dashboard?refresh=1');
     if (res.data) renderSnapshot(res.data);
+    return true;
   } catch (err) {
     showToast(`Lỗi tải dữ liệu: ${err.message}`, 'error');
+    return false;
   }
 }
 
 function connectSSE() {
   if (state.sse) state.sse.close();
   const es = new EventSource('/api/store/stream');
+  es.onopen = () => setStreamStatus(true);
   es.onmessage = (ev) => {
     try {
       const snapshot = JSON.parse(ev.data);
@@ -124,7 +143,7 @@ function connectSSE() {
     }
   };
   es.onerror = () => {
-    // EventSource reconnects automatically
+    setStreamStatus(false);
   };
   state.sse = es;
 }
@@ -133,6 +152,7 @@ function connectSSE() {
 function renderSnapshot(snapshot) {
   state.snapshot = snapshot;
   const { sensors, controls, history, telemetry, auditLogs, status } = snapshot;
+  const alarmLevel = Number(sensors.alarmLevel || 0);
 
   // Sidebar connection pills
   const espPill = $('espStatusPill');
@@ -149,7 +169,7 @@ function renderSnapshot(snapshot) {
   // Alarm Banner
   const banner = $('alarmBanner');
   const muteBannerBtn = $('muteAlarmBannerBtn');
-  const lv = Number(sensors.alarmLevel || 0);
+  const lv = alarmLevel;
   banner.className = 'alarm-banner';
 
   if (lv === 3) {
@@ -183,13 +203,18 @@ function renderSnapshot(snapshot) {
   }
 
   // KPI Cards
-  $('valTemp').textContent = `${Number(sensors.temperature || 0).toFixed(1)} °C`;
+  const temperature = Number(sensors.temperature);
+  const temperatureValid = Number.isFinite(temperature) && temperature > -40;
+  $('valTemp').textContent = temperatureValid ? `${temperature.toFixed(1)} °C` : '-- °C';
   $('lblTempThresh').textContent = `${controls.tempThreshold}°C`;
-  const tempOver = Number(sensors.temperature) > Number(controls.tempThreshold);
-  $('badgeTemp').textContent = tempOver ? 'Quá nhiệt' : 'Ổn định';
-  $('badgeTemp').className = `mini-badge ${tempOver ? 'warn' : 'ok'}`;
+  const tempOver = temperatureValid && temperature > Number(controls.tempThreshold);
+  $('badgeTemp').textContent = !temperatureValid ? 'Chưa có dữ liệu' : tempOver ? 'Quá nhiệt' : 'Ổn định';
+  $('badgeTemp').className = `mini-badge ${!temperatureValid ? '' : tempOver ? 'warn' : 'ok'}`;
 
-  $('valHum').textContent = `${Number(sensors.humidity || 0).toFixed(0)} %`;
+  const humidity = Number(sensors.humidity);
+  $('valHum').textContent = Number.isFinite(humidity) && humidity > 0
+    ? `${humidity.toFixed(0)} %`
+    : '-- %';
 
   const gasVal = Number(sensors.gasLevel || 0);
   const gasThresh = Number(controls.gasThreshold || 2500);
@@ -240,6 +265,10 @@ function renderSnapshot(snapshot) {
 
   $('btnToggleDoor').classList.toggle('active', Boolean(controls.doorOpen));
   $('txtCtrlDoor').textContent = controls.doorOpen ? 'ĐANG MỞ' : 'ĐÓNG';
+  document.querySelectorAll('.control-section input, .device-btn, .threshold-actions button')
+    .forEach((control) => {
+      control.disabled = state.controlsBusy;
+    });
 
   if (!state.sliderDirty) {
     $('inputTempThreshold').value = controls.tempThreshold;
@@ -258,7 +287,23 @@ function renderSnapshot(snapshot) {
   }
 
   renderCharts(telemetry || []);
-  renderHistory(history || [], auditLogs || []);
+  const historySignature = JSON.stringify([history || [], auditLogs || []]);
+  if (historySignature !== state.historySignature) {
+    state.historySignature = historySignature;
+    renderHistory(history || [], auditLogs || []);
+  }
+
+  if (state.previousAlarmLevel !== null && alarmLevel > 0 && alarmLevel !== state.previousAlarmLevel) {
+    showToast(
+      alarmLevel === 3
+        ? 'Cảnh báo khẩn cấp: phát hiện cháy hoặc khí gas.'
+        : alarmLevel === 2
+          ? 'Cảnh báo: phát hiện chuyển động khi bật chế độ bảo vệ.'
+          : 'Cảnh báo: nhiệt độ cửa hàng đang vượt ngưỡng.',
+      'error'
+    );
+  }
+  state.previousAlarmLevel = alarmLevel;
 }
 
 // ── Canvas Charts ──────────────────────────────────────────
@@ -266,8 +311,15 @@ function drawDualLineChart(canvasId, seriesA, seriesB, maxVal) {
   const canvas = $(canvasId);
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
-  const w = canvas.width;
-  const h = canvas.height;
+  const bounds = canvas.getBoundingClientRect();
+  const ratio = window.devicePixelRatio || 1;
+  const w = Math.max(1, bounds.width);
+  const h = Math.max(1, bounds.height);
+  if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
+    canvas.width = Math.round(w * ratio);
+    canvas.height = Math.round(h * ratio);
+  }
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
   const padL = 40;
@@ -358,16 +410,28 @@ function renderCharts(telemetry) {
 // ── History & Audit Logs ───────────────────────────────────
 function renderHistory(alerts, auditLogs) {
   const fbList = $('firebaseHistoryList');
-  if (!alerts.length) {
-    fbList.innerHTML = '<div class="empty-state">Chưa ghi nhận cảnh báo cháy hoặc đột nhập nào.</div>';
+  const search = $('historySearch').value.trim().toLocaleLowerCase('vi');
+  const selectedEvent = $('historyFilter').value;
+  const visibleAlerts = alerts.filter((item) => {
+    const text = `${item.event} ${item.detail}`.toLocaleLowerCase('vi');
+    return (selectedEvent === 'all' || item.event === selectedEvent) && (!search || text.includes(search));
+  });
+  const visibleAuditLogs = auditLogs.filter((log) => {
+    const text = `${log.action} ${log.actor} ${log.detail}`.toLocaleLowerCase('vi');
+    return !search || text.includes(search);
+  });
+
+  if (!visibleAlerts.length) {
+    fbList.innerHTML = '<div class="empty-state">Không có cảnh báo phù hợp với bộ lọc.</div>';
   } else {
-    fbList.innerHTML = alerts
+    fbList.innerHTML = visibleAlerts
       .map((item) => {
         const isFire = item.event === 'FIRE_ALERT';
+        const isIntruder = item.event === 'INTRUDER_ALERT';
         return `
           <div class="timeline-item ${isFire ? 'alert-fire' : 'alert-intruder'}">
             <div>
-              <div class="tl-title">${isFire ? '🔥 Cảnh báo Cháy / Gas' : '🚨 Phát hiện Đột nhập'}</div>
+              <div class="tl-title">${isFire ? '🔥 Cảnh báo Cháy / Gas' : isIntruder ? '🚨 Phát hiện Đột nhập' : escapeHtml(item.event)}</div>
               <div class="tl-detail">${escapeHtml(item.detail)}</div>
             </div>
             <span class="tl-time">Uptime: ${formatUptime(item.uptimeSec)}</span>
@@ -378,10 +442,10 @@ function renderHistory(alerts, auditLogs) {
   }
 
   const auditList = $('auditLogList');
-  if (!auditLogs.length) {
-    auditList.innerHTML = '<div class="empty-state">Chưa có nhật ký hệ thống.</div>';
+  if (!visibleAuditLogs.length) {
+    auditList.innerHTML = '<div class="empty-state">Không có nhật ký phù hợp với bộ lọc.</div>';
   } else {
-    auditList.innerHTML = auditLogs
+    auditList.innerHTML = visibleAuditLogs
       .map(
         (log) => `
           <div class="timeline-item">
@@ -407,48 +471,80 @@ async function loadUsers() {
   }
   try {
     const res = await apiFetch('/api/auth/users');
-    const users = res.users || [];
-    tbody.innerHTML = users
-      .map(
-        (u) => `
-          <tr>
-            <td><strong>${escapeHtml(u.username)}</strong></td>
-            <td>${escapeHtml(u.fullName)}</td>
-            <td>${escapeHtml(u.phone || '—')}</td>
-            <td>
-              <select class="role-select" data-user-id="${u.id}" ${u.username === 'admin' ? 'disabled' : ''}>
-                <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>admin</option>
-                <option value="staff" ${u.role === 'staff' ? 'selected' : ''}>staff</option>
-                <option value="driver" ${u.role === 'driver' ? 'selected' : ''}>driver</option>
-              </select>
-            </td>
-            <td>${new Date(u.createdAt).toLocaleDateString('vi-VN')}</td>
-            <td>
-              ${
-                u.username === 'admin'
-                  ? '<span class="mini-badge ok">Gốc</span>'
-                  : `<button class="link-btn delete-user-btn" data-user-id="${u.id}" style="color:#ef4444">Xóa</button>`
-              }
-            </td>
-          </tr>
-        `
-      )
-      .join('');
+    state.users = res.users || [];
+    renderUsers();
   } catch (err) {
     tbody.innerHTML = `<tr><td colspan="6" class="empty-state">${escapeHtml(err.message)}</td></tr>`;
   }
 }
 
+function renderUsers() {
+  const tbody = $('usersTableBody');
+  const search = $('userSearch').value.trim().toLocaleLowerCase('vi');
+  const users = state.users.filter((user) =>
+    `${user.username} ${user.fullName} ${user.phone || ''} ${user.role}`
+      .toLocaleLowerCase('vi')
+      .includes(search)
+  );
+  $('userCount').textContent = `${users.length}/${state.users.length} tài khoản`;
+  if (!users.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Không tìm thấy tài khoản phù hợp.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = users
+    .map(
+      (u) => `
+        <tr>
+          <td><strong>${escapeHtml(u.username)}</strong></td>
+          <td>${escapeHtml(u.fullName)}</td>
+          <td>${escapeHtml(u.phone || '—')}</td>
+          <td>
+            <select class="role-select" data-user-id="${escapeHtml(u.id)}" ${u.id === state.user?.id || u.username === 'admin' ? 'disabled' : ''}>
+              <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>admin</option>
+              <option value="staff" ${u.role === 'staff' ? 'selected' : ''}>staff</option>
+              <option value="driver" ${u.role === 'driver' ? 'selected' : ''}>driver</option>
+            </select>
+          </td>
+          <td>${new Date(u.createdAt).toLocaleDateString('vi-VN')}</td>
+          <td>
+            ${
+              u.username === 'admin' || u.id === state.user?.id
+                ? '<span class="mini-badge ok">Đang dùng</span>'
+                : `<button class="link-btn delete-user-btn" data-user-id="${escapeHtml(u.id)}" style="color:#ef4444">Xóa</button>`
+            }
+          </td>
+        </tr>
+      `
+    )
+    .join('');
+}
+
 // ── Control Actions ────────────────────────────────────────
 async function updateControls(payload, successMsg) {
+  if (state.controlsBusy) return false;
+  state.controlsBusy = true;
+  document.querySelectorAll('.control-section input, .device-btn, .threshold-actions button')
+    .forEach((control) => {
+      control.disabled = true;
+    });
   try {
     await apiFetch('/api/store/controls', {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
     if (successMsg) showToast(successMsg, 'success');
+    return true;
   } catch (err) {
     showToast(`Không thể gửi lệnh: ${err.message}`, 'error');
+    await fetchInitialDashboard();
+    return false;
+  } finally {
+    state.controlsBusy = false;
+    document.querySelectorAll('.control-section input, .device-btn, .threshold-actions button')
+      .forEach((control) => {
+        control.disabled = false;
+      });
   }
 }
 
@@ -536,17 +632,32 @@ document.querySelectorAll('.nav-item').forEach((item) => {
     $(`view-${target}`).classList.add('active');
     $('viewTitle').textContent = viewTitles[target] || 'Smart Store PRO';
     $('sidebar').classList.remove('open');
+    $('sidebarBackdrop').classList.remove('visible');
+    $('mobileMenuBtn').setAttribute('aria-expanded', 'false');
     if (target === 'users') loadUsers();
+    if (target === 'overview' && state.snapshot) renderCharts(state.snapshot.telemetry || []);
   });
 });
 
 $('mobileMenuBtn').addEventListener('click', () => {
-  $('sidebar').classList.toggle('open');
+  const isOpen = $('sidebar').classList.toggle('open');
+  $('sidebarBackdrop').classList.toggle('visible', isOpen);
+  $('mobileMenuBtn').setAttribute('aria-expanded', String(isOpen));
+});
+$('sidebarBackdrop').addEventListener('click', () => {
+  $('sidebar').classList.remove('open');
+  $('sidebarBackdrop').classList.remove('visible');
+  $('mobileMenuBtn').setAttribute('aria-expanded', 'false');
 });
 
 $('forceSyncBtn').addEventListener('click', async () => {
-  await fetchInitialDashboard();
-  showToast('Đã đồng bộ dữ liệu mới nhất từ Firebase!', 'success');
+  const button = $('forceSyncBtn');
+  button.disabled = true;
+  button.classList.add('is-loading');
+  const synced = await fetchInitialDashboard();
+  button.disabled = false;
+  button.classList.remove('is-loading');
+  if (synced) showToast('Đã đồng bộ dữ liệu mới nhất từ Firebase!', 'success');
 });
 
 // Switch controls
@@ -607,8 +718,11 @@ $('inputGasThreshold').addEventListener('input', (e) => {
 $('saveThresholdsBtn').addEventListener('click', async () => {
   const tempThreshold = Number($('inputTempThreshold').value);
   const gasThreshold = Number($('inputGasThreshold').value);
-  await updateControls({ tempThreshold, gasThreshold }, 'Đã lưu ngưỡng cảnh báo lên ESP32!');
-  state.sliderDirty = false;
+  const saved = await updateControls(
+    { tempThreshold, gasThreshold },
+    'Đã lưu ngưỡng cảnh báo lên ESP32!'
+  );
+  if (saved) state.sliderDirty = false;
 });
 
 // Mute alarm & reset counter
@@ -629,6 +743,8 @@ $('quickResetCounterBtn').addEventListener('click', async () => {
     showToast('Đã gửi lệnh reset bộ đếm khách về 0!', 'success');
   } catch (err) {
     showToast(err.message, 'error');
+  } finally {
+    if (e.target.isConnected) e.target.disabled = false;
   }
 });
 
@@ -638,8 +754,10 @@ $('cancelAddUserBtn').addEventListener('click', () => $('addUserBox').classList.
 
 $('adminCreateUserForm').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const submitButton = e.submitter || e.target.querySelector('[type="submit"]');
+  submitButton.disabled = true;
   try {
-    await apiFetch('/api/auth/register', {
+    await apiFetch('/api/auth/users', {
       method: 'POST',
       body: JSON.stringify({
         username: $('newUsername').value.trim(),
@@ -655,7 +773,52 @@ $('adminCreateUserForm').addEventListener('submit', async (e) => {
     loadUsers();
   } catch (err) {
     showToast(err.message, 'error');
+  } finally {
+    submitButton.disabled = false;
   }
+});
+
+$('userSearch').addEventListener('input', renderUsers);
+$('historySearch').addEventListener('input', () => {
+  if (state.snapshot) renderHistory(state.snapshot.history || [], state.snapshot.auditLogs || []);
+});
+$('historyFilter').addEventListener('change', () => {
+  if (state.snapshot) renderHistory(state.snapshot.history || [], state.snapshot.auditLogs || []);
+});
+
+$('exportHistoryBtn').addEventListener('click', () => {
+  const snapshot = state.snapshot;
+  if (!snapshot) {
+    showToast('Chưa có dữ liệu để xuất.', 'error');
+    return;
+  }
+  const rows = [
+    ['Nhóm', 'Sự kiện', 'Chi tiết', 'Người thao tác', 'Thời gian / Uptime'],
+    ...(snapshot.history || []).map((item) => [
+      'Cảnh báo IoT',
+      item.event,
+      item.detail,
+      '',
+      formatUptime(item.uptimeSec),
+    ]),
+    ...(snapshot.auditLogs || []).map((log) => [
+      'Nhật ký hệ thống',
+      log.action,
+      log.detail,
+      log.actor,
+      log.createdAt ? new Date(log.createdAt).toLocaleString('vi-VN') : '',
+    ]),
+  ];
+  const csv = rows
+    .map((row) => row.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(','))
+    .join('\r\n');
+  const file = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(file);
+  link.download = `smart-store-history-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+  showToast('Đã xuất lịch sử thành tệp CSV.', 'success');
 });
 
 $('usersTableBody').addEventListener('change', async (e) => {
@@ -670,12 +833,17 @@ $('usersTableBody').addEventListener('change', async (e) => {
   } catch (err) {
     showToast(err.message, 'error');
     loadUsers();
+  } finally {
+    if (e.target.isConnected) e.target.disabled = false;
   }
 });
 
 $('usersTableBody').addEventListener('click', async (e) => {
   if (!e.target.classList.contains('delete-user-btn')) return;
   const id = e.target.dataset.userId;
+  const user = state.users.find((item) => item.id === id);
+  if (!user || !window.confirm(`Xóa tài khoản "${user.username}"? Thao tác này không thể hoàn tác.`)) return;
+  e.target.disabled = true;
   try {
     await apiFetch(`/api/auth/users/${id}`, { method: 'DELETE' });
     showToast('Đã xóa tài khoản!', 'success');

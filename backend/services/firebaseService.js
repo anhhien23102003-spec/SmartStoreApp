@@ -139,10 +139,13 @@ async function syncFromFirebase() {
     const nextControls = { ...DEFAULT_CONTROLS, ...rawControls };
     const nextHistory = normalizeHistory(rawHistory);
 
-    // Detect ESP32 heartbeat strictly when uptimeSec changes
+    // Mark the first valid snapshot as a heartbeat, then keep updating
+    // whenever uptime advances. This avoids reporting ESP32 offline forever
+    // after a backend restart.
     if (
-      cache.lastSeenUptimeSec !== null &&
-      nextSensors.uptimeSec !== cache.lastSeenUptimeSec
+      Number(nextSensors.uptimeSec || 0) > 0 &&
+      (cache.lastSeenUptimeSec === null ||
+        nextSensors.uptimeSec !== cache.lastSeenUptimeSec)
     ) {
       cache.lastEsp32HeartbeatAt = now;
     }

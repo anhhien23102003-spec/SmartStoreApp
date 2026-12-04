@@ -1147,3 +1147,378 @@ canvas {
     padding: 16px;
   }
 }
+
+/* ── Modern dashboard polish ── */
+:root {
+  --bg: #f4f7fb;
+  --sidebar-bg: #101a2d;
+  --sidebar-hover: #1c2a42;
+  --primary: #365cf5;
+  --primary-dark: #2848d8;
+  --radius: 18px;
+  --shadow: 0 8px 26px rgba(15, 23, 42, 0.055);
+}
+
+body {
+  background:
+    radial-gradient(ellipse at 82% 0%, rgba(59, 130, 246, 0.055), transparent 34rem),
+    var(--bg);
+}
+
+.sidebar {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #101a2d 0%, #111d33 100%);
+}
+
+.brand-logo {
+  box-shadow: 0 8px 22px rgba(59, 130, 246, 0.27);
+}
+
+.main-content {
+  max-width: 1800px;
+  margin: 0 auto;
+  width: 100%;
+  padding: 28px clamp(18px, 2.5vw, 42px);
+}
+
+.topbar {
+  min-height: 62px;
+}
+
+.topbar h2 {
+  letter-spacing: -0.035em;
+}
+
+.live-indicator {
+  transition: background 180ms ease, color 180ms ease;
+}
+
+.live-indicator.is-offline {
+  color: #b45309;
+  background: var(--warning-soft);
+}
+
+.live-indicator.is-offline .pulse-dot {
+  background: var(--warning);
+  animation: none;
+}
+
+.kpi-card,
+.panel {
+  border-color: rgba(203, 213, 225, 0.75);
+  box-shadow: var(--shadow);
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.kpi-card:hover,
+.panel:hover {
+  border-color: #cbd8f5;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.075);
+}
+
+.kpi-card {
+  min-height: 148px;
+  background: linear-gradient(155deg, #fff 0%, #fbfdff 100%);
+}
+
+.kpi-value {
+  letter-spacing: -0.055em;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel {
+  border-radius: 20px;
+}
+
+.panel-header h3,
+.history-toolbar h3 {
+  letter-spacing: -0.02em;
+}
+
+.alarm-banner {
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.035);
+}
+
+.btn,
+.device-btn,
+.nav-item,
+.icon-btn {
+  transition: transform 150ms ease, box-shadow 150ms ease, background 150ms ease, border-color 150ms ease;
+}
+
+.btn:not(:disabled):active,
+.device-btn:not(:disabled):active {
+  transform: translateY(1px) scale(0.99);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #4168ff, #3156e8);
+}
+
+.btn:focus-visible,
+.nav-item:focus-visible,
+.device-btn:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid rgba(54, 92, 245, 0.24);
+  outline-offset: 2px;
+}
+
+input:disabled,
+button:disabled,
+select:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.is-loading {
+  pointer-events: none;
+}
+
+.is-loading::first-letter {
+  display: inline-block;
+  animation: spin 900ms linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.history-toolbar {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.4fr) minmax(170px, 0.8fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.history-toolbar h3 {
+  font-size: 15px;
+}
+
+.history-toolbar p {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.history-toolbar input,
+.history-toolbar select,
+.user-toolbar input {
+  min-height: 42px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.user-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 2px 0 16px;
+}
+
+.user-toolbar label {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.user-toolbar input {
+  max-width: 440px;
+  margin-right: auto;
+}
+
+.user-toolbar .tag {
+  white-space: nowrap;
+}
+
+.data-table tbody tr {
+  transition: background 150ms ease;
+}
+
+.data-table tbody tr:hover {
+  background: #f8faff;
+}
+
+.data-table select {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  color: var(--text);
+  background: white;
+  font: inherit;
+}
+
+.timeline-item {
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+.timeline-item:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.05);
+}
+
+.code-output {
+  border: 1px solid #27364f;
+  line-height: 1.65;
+}
+
+.sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  .history-toolbar {
+    grid-template-columns: 1fr 1.3fr;
+  }
+}
+
+@media (max-width: 820px) {
+  .sidebar-backdrop.visible {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: rgba(10, 18, 32, 0.42);
+    backdrop-filter: blur(2px);
+  }
+
+  .sidebar {
+    height: 100dvh;
+    min-height: 0;
+    overflow-y: auto;
+    box-shadow: 20px 0 48px rgba(15, 23, 42, 0.2);
+  }
+
+  .main-content {
+    padding: 18px 16px 28px;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .history-toolbar {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .history-toolbar > div {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .auth-card {
+    padding: 25px 20px;
+    border-radius: 20px;
+  }
+
+  .topbar {
+    align-items: flex-start;
+  }
+
+  .topbar h2 {
+    font-size: 19px;
+  }
+
+  .topbar-sub {
+    font-size: 11.5px;
+  }
+
+  .topbar-actions {
+    gap: 8px;
+  }
+
+  .topbar-actions .btn {
+    padding: 9px 11px;
+    font-size: 12px;
+  }
+
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .kpi-card {
+    min-width: 0;
+    padding: 14px;
+  }
+
+  .kpi-value {
+    font-size: 24px;
+  }
+
+  .kpi-foot {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .panel {
+    padding: 16px;
+  }
+
+  .manual-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .device-btn {
+    flex-direction: row;
+    justify-content: flex-start;
+    padding: 12px;
+  }
+
+  .device-btn-state {
+    margin-left: auto;
+  }
+
+  .threshold-actions {
+    flex-direction: column;
+  }
+
+  .history-toolbar {
+    grid-template-columns: 1fr;
+  }
+
+  .history-toolbar > div {
+    grid-column: auto;
+  }
+
+  .history-toolbar .btn {
+    width: 100%;
+  }
+
+  .user-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .user-toolbar input {
+    order: 3;
+    max-width: none;
+    flex-basis: 100%;
+  }
+
+  .timeline-item {
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

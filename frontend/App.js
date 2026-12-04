@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   Alert,
   Platform,
 } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { COLORS, SHADOWS } from './src/config/theme';
 import {
   fetchDashboard,
@@ -39,18 +40,139 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('home');
   const [snapshot, setSnapshot] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  const previousAlarmLevel = useRef(null);
+  const knownHistoryIds = useRef(new Set());
+  const notificationInitialized = useRef(false);
+
+  const sendAlarmNotification = useCallback(async (title, body, alarmLevel = 1) => {
+    if (Platform.OS === 'web') return;
+    try {
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title,
+          body,
+          sound: alarmLevel >= 2 ? 'default' : undefined,
+          priority: Notifications.AndroidNotificationPriority?.HIGH,
+          data: { alarmLevel, type: 'smart-store-alarm' },
+        },
+        trigger: null,
+      });
+    } catch {
+      // Notification permissions are optional; live alerts remain visible in the app.
+    }
+  }, []);
+
+  const initializeNotifications = useCallback(async () => {
+    if (Platform.OS === 'web') return;
+    try {
+      Notifications.setNotificationHandler({
+        handleNotification: async () => ({
+          shouldShowAlert: true,
+          shouldPlaySound: true,
+          shouldSetBadge: true,
+        }),
+      });
+      await Notifications.requestPermissionsAsync();
+      if (Platform.OS === 'android') {
+        await Notifications.setNotificationChannelAsync('smart-store-alerts', {
+          name: 'Cảnh báo cửa hàng',
+          importance: Notifications.AndroidImportance?.MAX,
+          vibrationPattern: [0, 250, 250, 250],
+          lightColor: '#EF4444',
+          sound: 'default',
+        });
+      }
+    } catch {
+      // The app still receives and displays live alerts through polling/SSE.
+    }
+  }, []);
 
   const loadSnapshot = useCallback(async (forceRefresh = false) => {
     try {
       const data = await fetchDashboard(forceRefresh);
       setSnapshot(data);
+
+      const level = Number(data?.sensors?.alarmLevel || 0);
+      const history = Array.isArray(data?.history) ? data.history : [];
+
+      if (!notificationInitialized.current) {
+        previousAlarmLevel.current = level;
+        knownHistoryIds.current = new Set(history.map((item) => item.id).filter(Boolean));
+        notificationInitialized.current = true;
+        if (level === 3) {
+          await sendAlarmNotification(
+            'KHẨN CẤP: Cháy / Khí gas',
+            `Gas hiện tại ${data?.sensors?.gasLevel ?? '--'}, vượt ngưỡng ${data?.controls?.gasThreshold ?? '--'}.`,
+            3
+          );
+        } else if (level === 2) {
+          await sendAlarmNotification(
+            'CẢNH BÁO: Phát hiện đột nhập',
+            'Cảm biến PIR phát hiện chuyển động khi đang bật chế độ bảo vệ.',
+            2
+          );
+        } else if (level === 1) {
+          await sendAlarmNotification(
+            'Cảnh báo: Nhiệt độ cao',
+            `Nhiệt độ ${data?.sensors?.temperature ?? '--'}°C vượt ngưỡng ${data?.controls?.tempThreshold ?? '--'}°C.`,
+            1
+          );
+        }
+        return;
+      }
+
+      if (level > 0 && level !== previousAlarmLevel.current) {
+        if (level === 3) {
+          await sendAlarmNotification(
+            'KHẨN CẤP: Cháy / Khí gas',
+            `Gas hiện tại ${data?.sensors?.gasLevel ?? '--'}, vượt ngưỡng ${data?.controls?.gasThreshold ?? '--'}.`,
+            3
+          );
+        } else if (level === 2) {
+          await sendAlarmNotification(
+            'CẢNH BÁO: Phát hiện đột nhập',
+            'Cảm biến PIR phát hiện chuyển động khi đang bật chế độ bảo vệ.',
+            2
+          );
+        } else {
+          await sendAlarmNotification(
+            'Cảnh báo: Nhiệt độ cao',
+            `Nhiệt độ ${data?.sensors?.temperature ?? '--'}°C vượt ngưỡng ${data?.controls?.tempThreshold ?? '--'}°C.`,
+            1
+          );
+        }
+      } else if (level === 0 && previousAlarmLevel.current > 0) {
+        await sendAlarmNotification(
+          'Smart Store đã trở về trạng thái an toàn',
+          'Tất cả cảnh báo hiện đã kết thúc.',
+          0
+        );
+      }
+
+      const newHistoryItems = history.filter(
+        (item) => item.id && !knownHistoryIds.current.has(item.id)
+      );
+      if (level === 0 && newHistoryItems.length > 0) {
+        const newest = newHistoryItems[0];
+        await sendAlarmNotification(
+          newest.event === 'FIRE_ALERT'
+            ? 'Cảnh báo mới: Cháy / Khí gas'
+            : 'Cảnh báo mới: Đột nhập',
+          newest.detail || 'ESP32 vừa ghi nhận một sự kiện cảnh báo.',
+          newest.event === 'FIRE_ALERT' ? 3 : 2
+        );
+      }
+
+      previousAlarmLevel.current = level;
+      knownHistoryIds.current = new Set(history.map((item) => item.id).filter(Boolean));
     } catch {
       // Giữ nguyên dữ liệu hiện có nếu một lần poll bị rớt mạng
     }
-  }, []);
+  }, [sendAlarmNotification]);
 
   useEffect(() => {
     if (stage !== 'main') return undefined;
+    initializeNotifications();
     loadSnapshot(true);
     const timer = setInterval(() => {
       loadSnapshot(false);

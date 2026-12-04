@@ -1,8 +1,24 @@
+import Constants from 'expo-constants';
+
 const DEFAULT_SERVER_URL = 'http://192.168.1.5:5000';
+const expoHostUri =
+  Constants.expoConfig?.hostUri ||
+  Constants.expoGoConfig?.hostUri ||
+  null;
+const expoHost = expoHostUri ? new URL(`http://${expoHostUri}`).hostname : null;
+const browserHost =
+  typeof window !== 'undefined' && window.location?.hostname
+    ? window.location.hostname
+    : null;
+const SERVER_URL = browserHost
+  ? `http://${browserHost}:5000`
+  : expoHost
+    ? `http://${expoHost}:5000`
+    : DEFAULT_SERVER_URL;
 const FIREBASE_URL = 'https://arduino-realtime-db-26944-default-rtdb.firebaseio.com';
 
 const session = {
-  serverUrl: DEFAULT_SERVER_URL,
+  serverUrl: SERVER_URL,
   token: '',
   user: null,
   mode: 'backend', // 'backend' | 'firebase-direct'
@@ -70,14 +86,32 @@ export async function login(identifier, password) {
     // Nếu lỗi mạng (khác Wi-Fi / server tắt) nhưng dùng tài khoản mẫu -> cho phép chế độ Firebase trực tiếp
     const isNetworkError =
       err.name === 'AbortError' || /network|failed|fetch|timeout/i.test(err.message || '');
-    if (isNetworkError && identifier.trim().toLowerCase() === 'admin' && password === 'admin123') {
-      session.token = 'firebase_direct_demo';
-      session.user = {
+    const directUsers = {
+      admin: {
+        password: 'admin123',
         id: 'usr_admin_01',
-        username: 'admin',
         fullName: 'Quản trị viên (Firebase Mode)',
         phone: '0901000001',
         role: 'admin',
+      },
+      staff01: {
+        password: '123456',
+        id: 'usr_staff_01',
+        fullName: 'Nhân viên ca sáng (Firebase Mode)',
+        phone: '0902000002',
+        role: 'staff',
+      },
+    };
+    const loginName = identifier.trim().toLowerCase();
+    const directUser = directUsers[loginName];
+    if (isNetworkError && directUser && password === directUser.password) {
+      session.token = 'firebase_direct_demo';
+      session.user = {
+        id: directUser.id,
+        username: loginName,
+        fullName: directUser.fullName,
+        phone: directUser.phone,
+        role: directUser.role,
       };
       session.mode = 'firebase-direct';
       return {

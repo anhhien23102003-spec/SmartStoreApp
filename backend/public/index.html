@@ -41,7 +41,7 @@
       <form id="registerForm" class="auth-form hidden">
         <div class="form-group">
           <label for="regUsername">Tên đăng nhập</label>
-          <input id="regUsername" type="text" placeholder="vd: nhanvien02" required />
+          <input id="regUsername" type="text" placeholder="vd: nhanvien02" minlength="3" required />
         </div>
         <div class="form-group">
           <label for="regFullName">Họ và tên</label>
@@ -53,7 +53,7 @@
         </div>
         <div class="form-group">
           <label for="regPassword">Mật khẩu</label>
-          <input id="regPassword" type="password" placeholder="Tối thiểu 4 ký tự" required />
+          <input id="regPassword" type="password" placeholder="Tối thiểu 4 ký tự" minlength="4" required />
         </div>
         <div id="regError" class="auth-error hidden"></div>
         <button type="submit" class="btn btn-primary btn-full">Tạo tài khoản mới</button>
@@ -63,6 +63,7 @@
 
   <!-- ══════════════ MAIN APP SHELL ══════════════ -->
   <div id="appShell" class="app-shell hidden">
+    <button id="sidebarBackdrop" class="sidebar-backdrop" aria-label="Đóng menu"></button>
     <!-- Sidebar -->
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
@@ -121,7 +122,7 @@
     <main class="main-content">
       <header class="topbar">
         <div class="topbar-left">
-          <button id="mobileMenuBtn" class="mobile-menu-btn">☰</button>
+          <button id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Mở menu" aria-controls="sidebar" aria-expanded="false">☰</button>
           <div>
             <h2 id="viewTitle">Tổng quan &amp; Điều khiển Cửa hàng</h2>
             <p class="topbar-sub">
@@ -131,9 +132,9 @@
           </div>
         </div>
         <div class="topbar-actions">
-          <div class="live-indicator">
+          <div id="streamIndicator" class="live-indicator" role="status" aria-live="polite">
             <span class="pulse-dot"></span>
-            <span>LIVE STREAM</span>
+            <span id="streamStatusText">ĐANG KẾT NỐI</span>
           </div>
           <button id="forceSyncBtn" class="btn btn-outline">↻ Đồng bộ ngay</button>
         </div>
@@ -367,6 +368,19 @@
 
       <!-- ════ VIEW 2: ALERTS & AUDIT HISTORY ════ -->
       <section id="view-history" class="view">
+        <div class="history-toolbar panel">
+          <div>
+            <h3>Lọc dữ liệu lịch sử</h3>
+            <p>Tìm trong cảnh báo thiết bị và nhật ký thao tác</p>
+          </div>
+          <input id="historySearch" type="search" placeholder="Tìm nội dung, loại cảnh báo, người thao tác..." aria-label="Tìm trong lịch sử" />
+          <select id="historyFilter" aria-label="Lọc loại cảnh báo">
+            <option value="all">Tất cả cảnh báo</option>
+            <option value="FIRE_ALERT">Cháy / khí gas</option>
+            <option value="INTRUDER_ALERT">Đột nhập</option>
+          </select>
+          <button id="exportHistoryBtn" class="btn btn-outline">↓ Xuất CSV</button>
+        </div>
         <div class="two-col">
           <div class="panel">
             <div class="panel-header">
@@ -405,12 +419,18 @@
             <button id="openAddUserBtn" class="btn btn-primary">+ Thêm tài khoản</button>
           </div>
 
+          <div class="user-toolbar">
+          <label for="userSearch">Danh sách người dùng</label>
+          <input id="userSearch" type="search" placeholder="Tìm theo tài khoản, họ tên hoặc số điện thoại..." />
+          <span id="userCount" class="tag">0 tài khoản</span>
+          </div>
+
           <div id="addUserBox" class="add-user-box hidden">
             <form id="adminCreateUserForm" class="inline-form">
-              <input id="newUsername" type="text" placeholder="Username (ID)" required />
+              <input id="newUsername" type="text" placeholder="Username (ID)" minlength="3" required />
               <input id="newFullName" type="text" placeholder="Họ và tên" required />
               <input id="newPhone" type="text" placeholder="Số điện thoại" />
-              <input id="newPassword" type="password" placeholder="Mật khẩu" required />
+              <input id="newPassword" type="password" placeholder="Mật khẩu" minlength="4" required />
               <select id="newRole">
                 <option value="staff">Staff</option>
                 <option value="driver">Driver</option>
@@ -460,7 +480,12 @@
               <div class="api-item">
                 <span class="method post">POST</span>
                 <code>/api/auth/register</code>
-                <span>Đăng ký tài khoản mới</span>
+                <span>Đăng ký tài khoản nhân viên</span>
+              </div>
+              <div class="api-item">
+                <span class="method post">POST</span>
+                <code>/api/auth/users</code>
+                <span>Admin tạo tài khoản và gán vai trò</span>
               </div>
               <div class="api-item">
                 <span class="method get">GET</span>

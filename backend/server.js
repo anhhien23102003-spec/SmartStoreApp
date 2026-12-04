@@ -12,6 +12,10 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Expo Web build (served alongside the admin dashboard)
+const expoDistDir = path.join(__dirname, '..', 'frontend', 'dist');
+app.use('/app', express.static(expoDistDir));
+
 // Health check
 app.get('/api/health', (req, res) => {
   const snapshot = firebaseService.getSnapshot();
@@ -28,6 +32,14 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/store', require('./routes/store'));
 app.use('/api/sensor', require('./routes/sensor'));
+
+app.get('/app', (req, res) => {
+  return res.sendFile(path.join(expoDistDir, 'index.html'));
+});
+
+app.get('/app/*', (req, res) => {
+  return res.sendFile(path.join(expoDistDir, 'index.html'));
+});
 
 // Fallback to Web Dashboard SPA
 app.get('*', (req, res, next) => {

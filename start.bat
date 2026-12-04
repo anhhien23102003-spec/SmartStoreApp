@@ -6,23 +6,15 @@ echo    SMART STORE PRO - KHOI DONG TOAN BO HE THONG
 echo ========================================================
 echo.
 
-if not exist "backend\node_modules" (
-  echo [1/4] Dang cai dat thu vien Backend...
-  call npm --prefix backend install
-)
+if not exist "backend\node_modules" echo [1/4] Dang cai dat thu vien Backend...
+if not exist "backend\node_modules" call npm --prefix backend install
 
-if not exist "frontend\node_modules" (
-  echo [2/4] Dang cai dat thu vien Frontend (Mobile App)...
-  call npm --prefix frontend install
-)
+if not exist "frontend\node_modules" echo [2/4] Dang cai dat thu vien Frontend...
+if not exist "frontend\node_modules" call npm --prefix frontend install
 
-if not exist "backend\.env" (
-  if exist "backend\.env.example" (
-    copy "backend\.env.example" "backend\.env" >nul
-  )
-)
+if not exist "backend\.env" if exist "backend\.env.example" copy "backend\.env.example" "backend\.env" >nul
 
-echo [3/4] Dang mo Backend Server & Web Dashboard (Port 5000)...
+echo [3/4] Dang mo Backend Server and Web Dashboard (Port 5000)...
 start "SmartStore Backend (Port 5000)" cmd /k "cd /d %~dp0backend && node server.js"
 
 timeout /t 2 /nobreak >nul

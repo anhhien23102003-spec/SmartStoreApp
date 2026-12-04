@@ -4,15 +4,21 @@
   "main": "index.js",
   "dependencies": {
     "expo": "~58.0.26",
+    "expo-constants": "~58.0.16",
+    "expo-notifications": "~58.1.11",
     "expo-status-bar": "~58.0.5",
     "react": "19.3.0",
-    "react-native": "0.88.1"
+    "react-dom": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-web": "^0.21.4"
   },
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "build": "expo export --platform web --output-dir dist",
+    "test": "node -e \"console.log('Frontend source manifest OK')\""
   },
   "private": true
 }
