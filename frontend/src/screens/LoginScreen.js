@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -16,7 +16,7 @@ import {
   Modal,
 } from 'react-native';
 import { COLORS, SHADOWS } from '../config/theme';
-import { login, register, getSession, setServerUrl, pingServer } from '../services/api';
+import { login, getSession, setServerUrl, pingServer } from '../services/api';
 
 const CheckBox = ({ checked, onPress, label }) => (
   <TouchableOpacity style={styles.checkboxRow} onPress={onPress} activeOpacity={0.8}>
@@ -28,14 +28,11 @@ const CheckBox = ({ checked, onPress, label }) => (
 );
 
 export default function LoginScreen({ onLoginSuccess, savedUsername = '' }) {
-  const [mode, setMode] = useState('login'); // 'login' | 'register'
+  const mode = 'login';
   const [username, setUsername] = useState(savedUsername || 'admin');
   const [password, setPassword] = useState('admin123');
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
   const [secureText, setSecureText] = useState(true);
   const [saveId, setSaveId] = useState(true);
-  const [autoLogin, setAutoLogin] = useState(false);
   const [loading, setLoading] = useState(false);
 
   // Server Config Modal
@@ -43,8 +40,8 @@ export default function LoginScreen({ onLoginSuccess, savedUsername = '' }) {
   const [serverInput, setServerInput] = useState(getSession().serverUrl);
   const [pingResult, setPingResult] = useState('');
 
-  const slideAnim = useRef(new Animated.Value(30)).current;
-  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const [slideAnim] = useState(() => new Animated.Value(30));
+  const [fadeAnim] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     Animated.parallel([
@@ -71,33 +68,9 @@ export default function LoginScreen({ onLoginSuccess, savedUsername = '' }) {
         token: res.token,
         mode: res.mode,
         saveId,
-        autoLogin,
       });
     } catch (err) {
       Alert.alert('Đăng nhập thất bại', err.message || 'Vui lòng kiểm tra tài khoản hoặc Server URL.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleRegister = async () => {
-    if (!username.trim() || !fullName.trim() || !password.trim()) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng nhập Tên đăng nhập, Họ tên và Mật khẩu.');
-      return;
-    }
-    setLoading(true);
-    try {
-      await register({
-        username: username.trim(),
-        fullName: fullName.trim(),
-        phone: phone.trim(),
-        password,
-        role: 'staff',
-      });
-      Alert.alert('Đăng ký thành công', 'Tài khoản đã được tạo. Bạn có thể đăng nhập ngay.');
-      setMode('login');
-    } catch (err) {
-      Alert.alert('Không thể đăng ký', err.message);
     } finally {
       setLoading(false);
     }
@@ -110,7 +83,7 @@ export default function LoginScreen({ onLoginSuccess, savedUsername = '' }) {
       const health = await pingServer(serverInput);
       setPingResult(`✅ Kết nối thành công (${health.latencyMs}ms)`);
     } catch (err) {
-      setPingResult(`⚠️ Không nối được LAN (${err.message}). App vẫn có thể chạy Firebase Mode.`);
+      setPingResult(`⚠️ Không nối được LAN (${err.message}). Kiểm tra máy tính chạy backend và Wi-Fi của điện thoại.`);
     }
   };
 
@@ -143,7 +116,7 @@ export default function LoginScreen({ onLoginSuccess, savedUsername = '' }) {
               </View>
             </View>
             <Text style={styles.title}>Smart Store PRO</Text>
-            <Text style={styles.subtitle}>Hệ thống quản lý cửa hàng thông minh</Text>
+            <Text style={styles.subtitle}>Quầy ăn tự phục vụ thông minh</Text>
           </Animated.View>
 
           <Animated.View
@@ -152,51 +125,6 @@ export default function LoginScreen({ onLoginSuccess, savedUsername = '' }) {
               { opacity: fadeAnim, transform: [{ translateY: slideAnim }] },
             ]}
           >
-            <View style={styles.tabSwitch}>
-              <TouchableOpacity
-                style={[styles.tabBtn, mode === 'login' && styles.tabBtnActive]}
-                onPress={() => setMode('login')}
-              >
-                <Text style={[styles.tabText, mode === 'login' && styles.tabTextActive]}>
-                  Đăng nhập
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.tabBtn, mode === 'register' && styles.tabBtnActive]}
-                onPress={() => setMode('register')}
-              >
-                <Text style={[styles.tabText, mode === 'register' && styles.tabTextActive]}>
-                  Đăng ký
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {mode === 'register' && (
-              <>
-                <View style={styles.inputWrap}>
-                  <Text style={styles.inputIcon}>🪪</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Họ và tên"
-                    placeholderTextColor={COLORS.textMuted}
-                    value={fullName}
-                    onChangeText={setFullName}
-                  />
-                </View>
-                <View style={styles.inputWrap}>
-                  <Text style={styles.inputIcon}>📱</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Số điện thoại"
-                    placeholderTextColor={COLORS.textMuted}
-                    keyboardType="phone-pad"
-                    value={phone}
-                    onChangeText={setPhone}
-                  />
-                </View>
-              </>
-            )}
-
             <View style={styles.inputWrap}>
               <Text style={styles.inputIcon}>👤</Text>
               <TextInput
@@ -227,17 +155,12 @@ export default function LoginScreen({ onLoginSuccess, savedUsername = '' }) {
             {mode === 'login' && (
               <View style={styles.checkboxRowGroup}>
                 <CheckBox checked={saveId} onPress={() => setSaveId(!saveId)} label="Lưu ID" />
-                <CheckBox
-                  checked={autoLogin}
-                  onPress={() => setAutoLogin(!autoLogin)}
-                  label="Tự động đăng nhập"
-                />
               </View>
             )}
 
             <TouchableOpacity
               style={[styles.primaryBtn, loading && { opacity: 0.7 }]}
-              onPress={mode === 'login' ? handleLogin : handleRegister}
+              onPress={handleLogin}
               disabled={loading}
               activeOpacity={0.85}
             >
@@ -245,7 +168,7 @@ export default function LoginScreen({ onLoginSuccess, savedUsername = '' }) {
                 <ActivityIndicator color={COLORS.white} />
               ) : (
                 <Text style={styles.primaryBtnText}>
-                  {mode === 'login' ? 'ĐĂNG NHẬP' : 'TẠO TÀI KHOẢN'}
+                  ĐĂNG NHẬP
                 </Text>
               )}
             </TouchableOpacity>

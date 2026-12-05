@@ -10,12 +10,13 @@ import {
   Platform,
 } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
+import { activeAlarms, ALERT_LABELS } from './src/config/storeProfile';
 import { COLORS, SHADOWS } from './src/config/theme';
 import {
   fetchDashboard,
   updateControls,
   muteAlarm,
-  resetCounter,
   clearSession,
 } from './src/services/api';
 import SplashScreen from './src/screens/SplashScreen';
@@ -29,7 +30,7 @@ const TABS = [
   { key: 'home', label: 'Tổng quan', icon: '📊' },
   { key: 'control', label: 'Điều khiển', icon: '🎛️' },
   { key: 'alerts', label: 'Cảnh báo', icon: '🚨' },
-  { key: 'manage', label: 'Tài khoản', icon: '👤' },
+  { key: 'manage', label: 'Kết nối', icon: '👤' },
 ];
 
 export default function App() {
@@ -40,9 +41,9 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('home');
   const [snapshot, setSnapshot] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
-  const previousAlarmLevel = useRef(null);
-  const knownHistoryIds = useRef(new Set());
-  const notificationInitialized = useRef(false);
+  const previousAlarms = useRef([]);
+  const loadingSnapshot = useRef(false);
+  const sessionVersion = useRef(0);
 
   const sendAlarmNotification = useCallback(async (title, body, alarmLevel = 1) => {
     if (Platform.OS === 'web') return;
@@ -67,7 +68,8 @@ export default function App() {
     try {
       Notifications.setNotificationHandler({
         handleNotification: async () => ({
-          shouldShowAlert: true,
+          shouldShowBanner: true,
+          shouldShowList: true,
           shouldPlaySound: true,
           shouldSetBadge: true,
         }),
@@ -76,7 +78,7 @@ export default function App() {
       if (Platform.OS === 'android') {
         await Notifications.setNotificationChannelAsync('smart-store-alerts', {
           name: 'Cảnh báo cửa hàng',
-          importance: Notifications.AndroidImportance?.MAX,
+          importance: AndroidImportance.MAX,
           vibrationPattern: [0, 250, 250, 250],
           lightColor: '#EF4444',
           sound: 'default',
@@ -88,97 +90,40 @@ export default function App() {
   }, []);
 
   const loadSnapshot = useCallback(async (forceRefresh = false) => {
+    if (loadingSnapshot.current) return;
+    const version = sessionVersion.current;
+    loadingSnapshot.current = true;
     try {
       const data = await fetchDashboard(forceRefresh);
+      if (version !== sessionVersion.current) return;
       setSnapshot(data);
-
-      const level = Number(data?.sensors?.alarmLevel || 0);
-      const history = Array.isArray(data?.history) ? data.history : [];
-
-      if (!notificationInitialized.current) {
-        previousAlarmLevel.current = level;
-        knownHistoryIds.current = new Set(history.map((item) => item.id).filter(Boolean));
-        notificationInitialized.current = true;
-        if (level === 3) {
-          await sendAlarmNotification(
-            'KHẨN CẤP: Cháy / Khí gas',
-            `Gas hiện tại ${data?.sensors?.gasLevel ?? '--'}, vượt ngưỡng ${data?.controls?.gasThreshold ?? '--'}.`,
-            3
-          );
-        } else if (level === 2) {
-          await sendAlarmNotification(
-            'CẢNH BÁO: Phát hiện đột nhập',
-            'Cảm biến PIR phát hiện chuyển động khi đang bật chế độ bảo vệ.',
-            2
-          );
-        } else if (level === 1) {
-          await sendAlarmNotification(
-            'Cảnh báo: Nhiệt độ cao',
-            `Nhiệt độ ${data?.sensors?.temperature ?? '--'}°C vượt ngưỡng ${data?.controls?.tempThreshold ?? '--'}°C.`,
-            1
-          );
-        }
-        return;
+      if (!data.status?.deviceOnline || !data.status?.firmwareCompatible) return;
+      const alarms = activeAlarms(data.sensors);
+      const newAlarms = alarms.filter((key) => !previousAlarms.current.includes(key));
+      previousAlarms.current = alarms;
+      for (const key of newAlarms) {
+        await sendAlarmNotification(ALERT_LABELS[key],
+          key === 'HEAT_ALERT' ? `Nhiệt độ khu bếp: ${data.sensors.temperature}°C.` :
+          key === 'HUMIDITY_ALERT' ? `Độ ẩm: ${data.sensors.humidity}%.` :
+          key === 'GAS_ALERT' ? 'Tín hiệu khí gas / khói vượt ngưỡng của module.' :
+          'Thẻ chưa đăng ký hoặc cửa đang khóa từ xa.', key === 'CARD_DENIED' || key === 'GAS_ALERT' ? 2 : 1);
       }
-
-      if (level > 0 && level !== previousAlarmLevel.current) {
-        if (level === 3) {
-          await sendAlarmNotification(
-            'KHẨN CẤP: Cháy / Khí gas',
-            `Gas hiện tại ${data?.sensors?.gasLevel ?? '--'}, vượt ngưỡng ${data?.controls?.gasThreshold ?? '--'}.`,
-            3
-          );
-        } else if (level === 2) {
-          await sendAlarmNotification(
-            'CẢNH BÁO: Phát hiện đột nhập',
-            'Cảm biến PIR phát hiện chuyển động khi đang bật chế độ bảo vệ.',
-            2
-          );
-        } else {
-          await sendAlarmNotification(
-            'Cảnh báo: Nhiệt độ cao',
-            `Nhiệt độ ${data?.sensors?.temperature ?? '--'}°C vượt ngưỡng ${data?.controls?.tempThreshold ?? '--'}°C.`,
-            1
-          );
-        }
-      } else if (level === 0 && previousAlarmLevel.current > 0) {
-        await sendAlarmNotification(
-          'Smart Store đã trở về trạng thái an toàn',
-          'Tất cả cảnh báo hiện đã kết thúc.',
-          0
-        );
-      }
-
-      const newHistoryItems = history.filter(
-        (item) => item.id && !knownHistoryIds.current.has(item.id)
-      );
-      if (level === 0 && newHistoryItems.length > 0) {
-        const newest = newHistoryItems[0];
-        await sendAlarmNotification(
-          newest.event === 'FIRE_ALERT'
-            ? 'Cảnh báo mới: Cháy / Khí gas'
-            : 'Cảnh báo mới: Đột nhập',
-          newest.detail || 'ESP32 vừa ghi nhận một sự kiện cảnh báo.',
-          newest.event === 'FIRE_ALERT' ? 3 : 2
-        );
-      }
-
-      previousAlarmLevel.current = level;
-      knownHistoryIds.current = new Set(history.map((item) => item.id).filter(Boolean));
     } catch {
-      // Giữ nguyên dữ liệu hiện có nếu một lần poll bị rớt mạng
-    }
+      if (version === sessionVersion.current) {
+        setSnapshot((previous) => previous ? { ...previous, status: { ...previous.status, deviceOnline: false, transportConnected: false } } : previous);
+      }
+    } finally { loadingSnapshot.current = false; }
   }, [sendAlarmNotification]);
 
   useEffect(() => {
     if (stage !== 'main') return undefined;
-    initializeNotifications();
-    loadSnapshot(true);
+    let active = true;
+    initializeNotifications().then(() => { if (active) loadSnapshot(true); });
     const timer = setInterval(() => {
       loadSnapshot(false);
     }, 2500);
-    return () => clearInterval(timer);
-  }, [stage, loadSnapshot]);
+    return () => { active = false; clearInterval(timer); };
+  }, [stage, loadSnapshot, initializeNotifications]);
 
   const handleLoginSuccess = ({ user: loggedUser, mode, saveId }) => {
     setUser(loggedUser);
@@ -193,6 +138,8 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    sessionVersion.current += 1;
+    previousAlarms.current = [];
     clearSession();
     setUser(null);
     setSnapshot(null);
@@ -206,36 +153,26 @@ export default function App() {
   };
 
   const handleUpdateControls = async (updates) => {
-    try {
-      const nextControls = await updateControls(updates);
-      setSnapshot((prev) =>
-        prev
-          ? {
-              ...prev,
-              controls: { ...prev.controls, ...nextControls },
-            }
-          : prev
-      );
-      setTimeout(() => loadSnapshot(true), 400);
-    } catch (err) {
-      Alert.alert('Lỗi điều khiển', err.message);
-    }
+    const version = sessionVersion.current;
+    const nextControls = await updateControls(updates);
+    if (version !== sessionVersion.current) return;
+    setSnapshot((prev) =>
+      prev
+        ? {
+            ...prev,
+            controls: { ...prev.controls, ...nextControls },
+          }
+        : prev
+    );
+    loadSnapshot(true);
+    return nextControls;
   };
+
 
   const handleMuteAlarm = async () => {
     try {
       await muteAlarm();
-      Alert.alert('Đã gửi lệnh', 'Đã gửi lệnh tắt còi báo động tới ESP32.');
-      loadSnapshot(true);
-    } catch (err) {
-      Alert.alert('Lỗi', err.message);
-    }
-  };
-
-  const handleResetCounter = async () => {
-    try {
-      await resetCounter();
-      Alert.alert('Đã gửi lệnh', 'Đã gửi lệnh reset bộ đếm khách về 0.');
+      Alert.alert('Đã gửi lệnh', 'Đã gửi lệnh tắt còi báo động tới UNO.');
       loadSnapshot(true);
     } catch (err) {
       Alert.alert('Lỗi', err.message);
@@ -288,7 +225,6 @@ export default function App() {
             refreshing={refreshing}
             onRefresh={handleRefresh}
             onMuteAlarm={handleMuteAlarm}
-            onResetCounter={handleResetCounter}
             onGoControl={() => setActiveTab('control')}
           />
         )}
@@ -297,7 +233,6 @@ export default function App() {
             snapshot={snapshot}
             onUpdateControls={handleUpdateControls}
             onMuteAlarm={handleMuteAlarm}
-            onResetCounter={handleResetCounter}
           />
         )}
         {activeTab === 'alerts' && (

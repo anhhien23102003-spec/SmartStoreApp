@@ -1,17 +1,17 @@
 const express = require('express');
-const firebaseService = require('../services/firebaseService');
+const deviceService = require('../services/deviceService');
 const storeDb = require('../services/storeDb');
 
 const router = express.Router();
 
 // Backwards-compatible GET /api/sensor/latest
 router.get('/latest', (req, res) => {
-  const { sensors, status } = firebaseService.getSnapshot();
+  const { sensors, status } = deviceService.getSnapshot();
   res.json({
-    device: 'ESP32_SMART_STORE_PRO',
+    device: 'ARDUINO_UNO_SMART_STORE',
     ...sensors,
-    esp32Online: status.esp32Online,
-    receivedAt: status.lastFirebaseSyncAt,
+    deviceOnline: status.deviceOnline,
+    receivedAt: status.lastSyncAt,
   });
 });
 

@@ -1,37 +1,7 @@
 const EventEmitter = require('events');
 const storeDb = require('./storeDb');
 
-const DEFAULT_SENSORS = {
-  temperature: 0,
-  humidity: 0,
-  gasLevel: 0,
-  lightLevel: 0,
-  lightPercent: 0,
-  customerCount: 0,
-  alarmLevel: 0,
-  alarmMuted: false,
-  fireAlert: false,
-  intruderAlert: false,
-  autoMode: true,
-  securityMode: false,
-  lightState: false,
-  fanState: false,
-  doorOpen: false,
-  uptimeSec: 0,
-};
-
-const DEFAULT_CONTROLS = {
-  autoMode: true,
-  securityMode: false,
-  lightOn: false,
-  fanOn: false,
-  doorOpen: false,
-  welcomeChime: true,
-  muteAlarm: false,
-  resetCounter: false,
-  tempThreshold: 30,
-  gasThreshold: 2500,
-};
+const { PROFILE_ID, DEFAULT_CONTROLS, DEFAULT_SENSORS, normalizeControls, normalizeSensors, normalizeHistory, validateControls } = require('../../frontend/src/config/storeProfile');
 
 const emitter = new EventEmitter();
 
@@ -39,8 +9,8 @@ let cache = {
   sensors: { ...DEFAULT_SENSORS },
   controls: { ...DEFAULT_CONTROLS },
   history: [],
-  firebaseConnected: false,
-  lastFirebaseSyncAt: null,
+  transportConnected: false,
+  lastSyncAt: null,
   lastEsp32HeartbeatAt: null,
   lastSeenUptimeSec: null,
   lastError: null,
@@ -78,37 +48,26 @@ async function firebaseRequest(path, options = {}) {
   }
 }
 
-function normalizeHistory(rawHistory) {
-  if (!rawHistory || typeof rawHistory !== 'object') return [];
-  return Object.entries(rawHistory)
-    .map(([id, item]) => ({
-      id,
-      event: item?.event || 'UNKNOWN',
-      detail: item?.detail || '',
-      uptimeSec: Number(item?.uptimeSec || 0),
-    }))
-    .reverse();
-}
-
 function computeStatus() {
   const now = Date.now();
-  const esp32Online =
+  const deviceOnline =
     cache.lastEsp32HeartbeatAt !== null && now - cache.lastEsp32HeartbeatAt <= 15000;
 
   const alarmLabels = {
     0: { level: 0, code: 'NORMAL', label: 'Bình thường', color: 'success' },
-    1: { level: 1, code: 'HEAT', label: 'Nhiệt độ cao', color: 'warning' },
-    2: { level: 2, code: 'INTRUDER', label: 'Cảnh báo đột nhập', color: 'orange' },
-    3: { level: 3, code: 'FIRE', label: 'CHÁY / KHÍ GAS CAO', color: 'danger' },
+    1: { level: 1, code: 'HEAT', label: 'Cảnh báo nhiệt độ / độ ẩm', color: 'warning' },
+    2: { level: 2, code: 'CARD_DENIED', label: 'Thẻ bị từ chối', color: 'orange' },
   };
 
   const alarmInfo = alarmLabels[cache.sensors.alarmLevel] || alarmLabels[0];
 
   return {
+    profileId: PROFILE_ID,
+    firmwareCompatible: cache.sensors.profileId === PROFILE_ID,
     firebaseUrl: getFirebaseUrl(),
-    firebaseConnected: cache.firebaseConnected,
-    esp32Online,
-    lastFirebaseSyncAt: cache.lastFirebaseSyncAt,
+    transportConnected: cache.transportConnected,
+    deviceOnline,
+    lastSyncAt: cache.lastSyncAt,
     lastEsp32HeartbeatAt: cache.lastEsp32HeartbeatAt,
     lastError: cache.lastError,
     alarmInfo,
@@ -135,8 +94,8 @@ async function syncFromFirebase() {
     const rawControls = data?.controls || {};
     const rawHistory = data?.history || {};
 
-    const nextSensors = { ...DEFAULT_SENSORS, ...rawSensors };
-    const nextControls = { ...DEFAULT_CONTROLS, ...rawControls };
+    const nextSensors = normalizeSensors(rawSensors);
+    const nextControls = normalizeControls(rawControls);
     const nextHistory = normalizeHistory(rawHistory);
 
     // Mark the first valid snapshot as a heartbeat, then keep updating
@@ -154,8 +113,8 @@ async function syncFromFirebase() {
     cache.sensors = nextSensors;
     cache.controls = nextControls;
     cache.history = nextHistory;
-    cache.firebaseConnected = true;
-    cache.lastFirebaseSyncAt = new Date(now).toISOString();
+    cache.transportConnected = true;
+    cache.lastSyncAt = new Date(now).toISOString();
     cache.lastError = null;
 
     // Persist a telemetry point every ~3 seconds if data is meaningful
@@ -163,11 +122,8 @@ async function syncFromFirebase() {
       lastTelemetrySavedAt = now;
       storeDb.appendTelemetry({
         t: new Date(now).toISOString(),
-        temperature: Number(nextSensors.temperature || 0),
-        humidity: Number(nextSensors.humidity || 0),
-        gasLevel: Number(nextSensors.gasLevel || 0),
-        lightPercent: Number(nextSensors.lightPercent || 0),
-        customerCount: Number(nextSensors.customerCount || 0),
+        temperature: nextSensors.temperature,
+        humidity: nextSensors.humidity,
         alarmLevel: Number(nextSensors.alarmLevel || 0),
       });
     }
@@ -175,7 +131,7 @@ async function syncFromFirebase() {
     emitter.emit('update', getSnapshot());
     return getSnapshot();
   } catch (err) {
-    cache.firebaseConnected = false;
+    cache.transportConnected = false;
     cache.lastError = err.message;
     emitter.emit('update', getSnapshot());
     return getSnapshot();
@@ -183,52 +139,16 @@ async function syncFromFirebase() {
 }
 
 async function patchControls(updates, actor = 'admin') {
-  const allowed = {};
-  const booleanKeys = [
-    'autoMode',
-    'securityMode',
-    'lightOn',
-    'fanOn',
-    'doorOpen',
-    'welcomeChime',
-    'muteAlarm',
-    'resetCounter',
-  ];
-
-  for (const key of booleanKeys) {
-    if (typeof updates[key] === 'boolean') {
-      allowed[key] = updates[key];
-    }
-  }
-
-  if (updates.tempThreshold !== undefined) {
-    const val = Number(updates.tempThreshold);
-    if (Number.isNaN(val) || val < 10 || val > 60) {
-      throw new Error('Ngưỡng nhiệt độ phải từ 10°C đến 60°C');
-    }
-    allowed.tempThreshold = Math.round(val * 10) / 10;
-  }
-
-  if (updates.gasThreshold !== undefined) {
-    const val = Number(updates.gasThreshold);
-    if (Number.isNaN(val) || val < 500 || val > 4000) {
-      throw new Error('Ngưỡng khí Gas phải từ 500 đến 4000');
-    }
-    allowed.gasThreshold = Math.round(val);
-  }
-
-  if (Object.keys(allowed).length === 0) {
-    throw new Error('Không có tham số điều khiển hợp lệ để cập nhật');
-  }
+  const allowed = validateControls(updates, cache.controls);
 
   const patched = await firebaseRequest('/smart_store/controls.json', {
     method: 'PATCH',
     body: JSON.stringify(allowed),
   });
 
-  cache.controls = { ...cache.controls, ...patched };
-  cache.firebaseConnected = true;
-  cache.lastFirebaseSyncAt = new Date().toISOString();
+  cache.controls = normalizeControls({ ...cache.controls, ...patched });
+  cache.transportConnected = true;
+  cache.lastSyncAt = new Date().toISOString();
 
   const summary = Object.entries(allowed)
     .map(([k, v]) => `${k}=${v}`)
@@ -249,26 +169,11 @@ async function triggerMuteAlarm(actor = 'admin') {
     method: 'PATCH',
     body: JSON.stringify({ muteAlarm: true }),
   });
-  cache.controls = { ...cache.controls, ...res };
+  cache.controls = normalizeControls({ ...cache.controls, ...res });
   storeDb.addAuditLog({
     action: 'MUTE_ALARM',
     actor,
     detail: 'Đã gửi lệnh tắt còi báo động khẩn cấp tới ESP32',
-  });
-  emitter.emit('update', getSnapshot());
-  return cache.controls;
-}
-
-async function triggerResetCounter(actor = 'admin') {
-  const res = await firebaseRequest('/smart_store/controls.json', {
-    method: 'PATCH',
-    body: JSON.stringify({ resetCounter: true }),
-  });
-  cache.controls = { ...cache.controls, ...res };
-  storeDb.addAuditLog({
-    action: 'RESET_COUNTER',
-    actor,
-    detail: 'Đã gửi lệnh reset bộ đếm khách hàng về 0',
   });
   emitter.emit('update', getSnapshot());
   return cache.controls;
@@ -295,7 +200,6 @@ module.exports = {
   syncFromFirebase,
   patchControls,
   triggerMuteAlarm,
-  triggerResetCounter,
   startPolling,
   stopPolling,
 };

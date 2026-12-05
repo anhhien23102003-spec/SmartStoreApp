@@ -1,11 +1,11 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Animated, StatusBar } from 'react-native';
 import { COLORS } from '../config/theme';
 
 export default function SplashScreen({ onFinish }) {
-  const scale = useRef(new Animated.Value(0.75)).current;
-  const opacity = useRef(new Animated.Value(0)).current;
-  const pulse = useRef(new Animated.Value(1)).current;
+  const [scale] = useState(() => new Animated.Value(0.75));
+  const [opacity] = useState(() => new Animated.Value(0));
+  const [pulse] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     Animated.parallel([
@@ -37,9 +37,9 @@ export default function SplashScreen({ onFinish }) {
 
       <Animated.View style={{ alignItems: 'center', opacity }}>
         <Text style={styles.title}>Smart Store PRO</Text>
-        <Text style={styles.subtitle}>Hệ thống Quản lý &amp; Giám sát Cửa hàng IoT</Text>
+        <Text style={styles.subtitle}>Quầy ăn tự phục vụ thông minh</Text>
         <View style={styles.badge}>
-          <Text style={styles.badgeText}>ESP32 • FIREBASE • EXPO</Text>
+          <Text style={styles.badgeText}>UNO • USB • RFID</Text>
         </View>
       </Animated.View>
     </View>

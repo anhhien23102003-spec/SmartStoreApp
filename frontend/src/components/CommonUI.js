@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { COLORS, SHADOWS } from '../config/theme';
+import { activeAlarms, ALERT_LABELS } from '../config/storeProfile';
 
 export function formatUptime(sec = 0) {
   const s = Math.max(0, Number(sec) || 0);
@@ -44,71 +45,29 @@ export function SectionCard({ title, subtitle, right, children, style }) {
 }
 
 export function AlarmBanner({ sensors, controls, onMute }) {
-  const lv = Number(sensors?.alarmLevel || 0);
+  const alarms = activeAlarms(sensors);
   const muted = Boolean(sensors?.alarmMuted);
-
-  let config = {
-    bg: COLORS.successSoft,
-    border: '#A7F3D0',
-    titleColor: '#065F46',
-    icon: '🛡️',
-    title: 'Hệ thống An toàn (Cấp 0)',
-    desc: 'Nhiệt độ, khí gas và an ninh cửa hàng đều ổn định.',
-    canMute: false,
-  };
-
-  if (lv === 3) {
-    config = {
-      bg: COLORS.dangerSoft,
-      border: '#FCA5A5',
-      titleColor: '#991B1B',
-      icon: '🔥',
-      title: muted ? 'KHẨN CẤP: CHÁY / GAS (ĐÃ TẮT CÒI)' : 'KHẨN CẤP: PHÁT HIỆN CHÁY / KHÍ GAS!',
-      desc: `Gas (${sensors?.gasLevel ?? 0}) vượt ngưỡng ${controls?.gasThreshold ?? 2500}. Cửa tự động mở & bật quạt hút!`,
-      canMute: !muted,
-    };
-  } else if (lv === 2) {
-    config = {
-      bg: COLORS.orangeSoft,
-      border: '#FDBA74',
-      titleColor: '#9A3412',
-      icon: '🚨',
-      title: muted ? 'ĐỘT NHẬP BAN ĐÊM (ĐÃ TẮT CÒI)' : 'CẢNH BÁO: PHÁT HIỆN ĐỘT NHẬP!',
-      desc: 'Cảm biến PIR phát hiện chuyển động khi đang bật Chế độ Bảo vệ.',
-      canMute: !muted,
-    };
-  } else if (lv === 1) {
-    config = {
-      bg: COLORS.warningSoft,
-      border: '#FDE68A',
-      titleColor: '#92400E',
-      icon: '🌡️',
-      title: 'Cảnh báo Nhiệt độ cao (Cấp 1)',
-      desc: `Nhiệt độ ${sensors?.temperature ?? 0}°C vượt ngưỡng ${controls?.tempThreshold ?? 30}°C.`,
-      canMute: false,
-    };
-  }
-
+  const active = alarms.length > 0;
+  const details = [
+    sensors?.gasAlert && 'Tín hiệu khí gas / khói vượt ngưỡng của module.',
+    sensors?.heatAlert && `Nhiệt độ ${sensors.temperature}°C vượt ${controls?.tempThreshold}°C.`,
+    sensors?.humidityAlert && `Độ ẩm ${sensors.humidity}% ngoài khoảng ${controls?.humidityMin}–${controls?.humidityMax}%.`,
+    sensors?.accessDenied && 'Thẻ chưa đăng ký hoặc cửa đang khóa. Quét thẻ hợp lệ khi mở khóa để kết thúc cảnh báo.',
+  ].filter(Boolean).join(' ');
   return (
-    <View style={[styles.banner, { backgroundColor: config.bg, borderColor: config.border }]}>
-      <View style={styles.bannerTop}>
-        <Text style={styles.bannerIcon}>{config.icon}</Text>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.bannerTitle, { color: config.titleColor }]}>{config.title}</Text>
-          <Text style={[styles.bannerDesc, { color: config.titleColor }]}>{config.desc}</Text>
-        </View>
-      </View>
-      {config.canMute && (
-        <TouchableOpacity style={styles.muteBtn} onPress={onMute} activeOpacity={0.85}>
-          <Text style={styles.muteBtnText}>🔇 Tắt còi báo động ngay</Text>
-        </TouchableOpacity>
-      )}
+    <View style={[styles.banner, { backgroundColor: active ? COLORS.warningSoft : COLORS.successSoft, borderColor: active ? COLORS.warning : COLORS.success }]}>
+      <Text style={styles.bannerTitle}>{active ? alarms.map((key) => ALERT_LABELS[key]).join(' • ') : 'Không có cảnh báo đang kích hoạt'}</Text>
+      <Text style={styles.bannerDesc}>{active ? details : (controls?.alertsEnabled === false ? 'Giám sát nhiệt độ và độ ẩm đang tắt.' : 'Đang giám sát nhiệt độ, độ ẩm và trạng thái thẻ RFID.')}</Text>
+      {active && muted && <Text style={styles.bannerDesc}>Đã tắt còi; cảnh báo vẫn còn hiệu lực.</Text>}
+      {active && !muted && <TouchableOpacity style={styles.muteBtn} onPress={onMute}>
+        <Text style={styles.muteBtnText}>🔇 Tắt còi đang kêu</Text>
+      </TouchableOpacity>}
     </View>
   );
 }
 
 export function MiniTrendChart({ samples = [], valueKey, maxVal = 100, color = COLORS.primary, unit = '' }) {
-  const recent = samples.slice(-14);
+  const recent = samples.filter((item) => Number.isFinite(item?.[valueKey])).slice(-14);
   if (recent.length === 0) {
     return (
       <View style={styles.chartEmpty}>

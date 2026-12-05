@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
+const DATA_DIR = process.env.SMART_STORE_DATA_DIR || path.join(__dirname, '..', 'data');
 const STORE_FILE = path.join(DATA_DIR, 'store.json');
 
 const MAX_TELEMETRY = 80;
@@ -39,6 +39,7 @@ function createDefaultData() {
       },
     ],
     telemetry: [],
+    deviceHistory: [],
     auditLogs: [
       {
         id: 'log_init_01',
@@ -66,6 +67,7 @@ function loadStore() {
     state = {
       users: Array.isArray(parsed.users) ? parsed.users : [],
       telemetry: Array.isArray(parsed.telemetry) ? parsed.telemetry : [],
+      deviceHistory: Array.isArray(parsed.deviceHistory) ? parsed.deviceHistory : [],
       auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
     };
     if (state.users.length === 0) {
@@ -198,7 +200,19 @@ function getAuditLogs(limit = 50) {
   return getStore().auditLogs.slice(0, limit);
 }
 
+function addDeviceEvent(event) {
+  const store = getStore();
+  const entry = { ...event, id: `evt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, createdAt: new Date().toISOString() };
+  store.deviceHistory.unshift(entry);
+  store.deviceHistory = store.deviceHistory.slice(0, 80);
+  saveStore();
+  return entry;
+}
+function getDeviceHistory() { return getStore().deviceHistory.slice(0, 50); }
+
 module.exports = {
+  addDeviceEvent,
+  getDeviceHistory,
   loadStore,
   sanitizeUser,
   findUserByIdentifier,

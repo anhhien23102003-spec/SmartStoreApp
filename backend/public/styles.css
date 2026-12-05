@@ -1522,3 +1522,16 @@ select:disabled {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Focused self-service counter profile */
+.project-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.project-actions { display: flex; gap: 10px; margin: 14px 0 8px; }
+.project-thresholds { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.project-thresholds input { width: 100%; }
+.project-message { margin: 18px 0; font-size: 14px; min-height: 22px; }
+.line-chart { display: block; width: 100%; height: 220px; }
+#historyFilter { padding: 9px; border-radius: 8px; border: 1px solid var(--border); }
+@media (max-width: 700px) {
+  .project-kpis { grid-template-columns: 1fr; }
+  .project-thresholds { grid-template-columns: 1fr; }
+}

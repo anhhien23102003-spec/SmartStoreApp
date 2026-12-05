@@ -1,5 +1,5 @@
 const express = require('express');
-const firebaseService = require('../services/firebaseService');
+const deviceService = require('../services/deviceService');
 const storeDb = require('../services/storeDb');
 const { requireAuth } = require('../middleware/auth');
 
@@ -9,11 +9,11 @@ const router = express.Router();
 router.get('/dashboard', async (req, res) => {
   try {
     if (req.query.refresh === '1') {
-      await firebaseService.syncFromFirebase();
+      await deviceService.refresh();
     }
     return res.json({
       success: true,
-      data: firebaseService.getSnapshot(),
+      data: deviceService.getSnapshot(),
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -22,7 +22,7 @@ router.get('/dashboard', async (req, res) => {
 
 // GET /api/store/sensors — Live sensors + status
 router.get('/sensors', (req, res) => {
-  const snapshot = firebaseService.getSnapshot();
+  const snapshot = deviceService.getSnapshot();
   return res.json({
     success: true,
     sensors: snapshot.sensors,
@@ -41,21 +41,21 @@ router.get('/telemetry', (req, res) => {
 
 // GET /api/store/controls — Current remote controls
 router.get('/controls', (req, res) => {
-  const snapshot = firebaseService.getSnapshot();
+  const snapshot = deviceService.getSnapshot();
   return res.json({
     success: true,
     controls: snapshot.controls,
   });
 });
 
-// PATCH /api/store/controls — Update controls & thresholds on Firebase RTDB
+// PATCH /api/store/controls — Update controls and wait for device acknowledgement
 router.patch('/controls', requireAuth, async (req, res) => {
   try {
     const actor = req.user ? req.user.username : 'api-client';
-    const updated = await firebaseService.patchControls(req.body || {}, actor);
+    const updated = await deviceService.patchControls(req.body || {}, actor);
     return res.json({
       success: true,
-      message: 'Đã đồng bộ lệnh điều khiển lên Firebase & ESP32',
+      message: 'Thiết bị đã xác nhận lệnh điều khiển',
       controls: updated,
     });
   } catch (err) {
@@ -63,11 +63,11 @@ router.patch('/controls', requireAuth, async (req, res) => {
   }
 });
 
-// POST /api/store/actions/mute-alarm — Mute active alarm on ESP32
+// POST /api/store/actions/mute-alarm — Mute the active device alarm
 router.post('/actions/mute-alarm', requireAuth, async (req, res) => {
   try {
     const actor = req.user ? req.user.username : 'api-client';
-    const controls = await firebaseService.triggerMuteAlarm(actor);
+    const controls = await deviceService.triggerMuteAlarm(actor);
     return res.json({
       success: true,
       message: 'Đã gửi lệnh tắt còi báo động',
@@ -78,24 +78,9 @@ router.post('/actions/mute-alarm', requireAuth, async (req, res) => {
   }
 });
 
-// POST /api/store/actions/reset-counter — Reset customer count on ESP32
-router.post('/actions/reset-counter', requireAuth, async (req, res) => {
-  try {
-    const actor = req.user ? req.user.username : 'api-client';
-    const controls = await firebaseService.triggerResetCounter(actor);
-    return res.json({
-      success: true,
-      message: 'Đã gửi lệnh reset bộ đếm khách hàng',
-      controls,
-    });
-  } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
-  }
-});
-
-// GET /api/store/history — Alert history from Firebase + Backend audit logs
+// GET /api/store/history — Device alert history
 router.get('/history', (req, res) => {
-  const snapshot = firebaseService.getSnapshot();
+  const snapshot = deviceService.getSnapshot();
   return res.json({
     success: true,
     alerts: snapshot.history,
@@ -114,11 +99,11 @@ router.get('/stream', (req, res) => {
     res.write(`data: ${JSON.stringify(payload)}\n\n`);
   };
 
-  sendSnapshot(firebaseService.getSnapshot());
-  firebaseService.emitter.on('update', sendSnapshot);
+  sendSnapshot(deviceService.getSnapshot());
+  deviceService.emitter.on('update', sendSnapshot);
 
   req.on('close', () => {
-    firebaseService.emitter.off('update', sendSnapshot);
+    deviceService.emitter.off('update', sendSnapshot);
   });
 });
 
