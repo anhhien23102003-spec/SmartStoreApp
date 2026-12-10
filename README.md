@@ -1,4 +1,4 @@
-# Smart Store — Quầy ăn thông minh với Arduino UNO
+# Smart Store — Cửa Hàng Thông Minh với Arduino UNO
 
 Bản môn học được điều chỉnh theo video thiết bị thực tế:
 Arduino UNO, DHT11, servo SG90, đầu đọc RC522 kèm thẻ và LCD1602 chân song song.
