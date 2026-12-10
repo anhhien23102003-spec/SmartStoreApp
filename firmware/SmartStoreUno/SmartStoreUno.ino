@@ -190,8 +190,9 @@ void outputs(uint32_t now) {
   int angle = state.doorOpen ? 90 : 0;
   if (angle != lastAngle) { door.write(angle); lastAngle = angle; }
   digitalWrite(LIGHT_PIN, controls.lightOn ? HIGH : LOW);
-  digitalWrite(ALARM_LED_PIN, learningCard ? ((now / 100) % 2) : (state.alarmLevel > 0 && (now / 250) % 2 == 0));
-  bool beep = state.alarmLevel > 0 && !state.alarmMuted && now % 1000 < 200;
+  bool alarmActive = state.alarmLevel > 0 && !state.alarmMuted;  // LED chỉ sáng khi còi đang báo
+  digitalWrite(ALARM_LED_PIN, learningCard ? ((now / 100) % 2) : (alarmActive && (now / 250) % 2 == 0));
+  bool beep = alarmActive && now % 1000 < 200;
   if (beep && !buzzerOn) { tone(BUZZER_PIN, state.gasAlert || state.accessDenied ? 2000 : 1400); buzzerOn = true; }
   if (!beep && buzzerOn) { noTone(BUZZER_PIN); buzzerOn = false; }
 }

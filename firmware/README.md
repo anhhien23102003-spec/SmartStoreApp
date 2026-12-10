@@ -71,7 +71,7 @@ Giữ nút D7 trong 3 giây rồi thả. Trong 10 giây tiếp theo, quét thẻ
 Firmware lưu UID vào EEPROM, chỉ lưu một thẻ; đăng ký lại sẽ thay thẻ trước.
 Đăng ký chỉ lưu thẻ, không tự mở cửa. Nhấc thẻ ra rồi quét lại để thử.
 
-Nhấn nhanh nút khi đang cảnh báo để tắt còi. LED/dashboard vẫn báo sự cố.
+Nhấn nhanh nút khi đang cảnh báo để tắt còi. LED cảnh báo tắt cùng còi; dashboard vẫn báo sự cố.
 
 ## Quy tắc cửa và cảnh báo
 
